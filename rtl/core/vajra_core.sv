@@ -1,0 +1,744 @@
+// ============================================================================
+// vajra_core.sv — Vajra RV32IMAC 5-stage in-order pipeline (IF→ID→EX→MEM→WB)
+// Adds, relative to a basic M-mode core:
+//   - S+U privilege modes with mstatus.MPP / SPP
+//   - Trap delegation (medeleg / mideleg)
+//   - SRET, MRET
+//   - ECALL cause derived from current privilege
+//   - PMP enforcement on data load/store (8 entries)
+//
+// Synthesizable RTL except the testbench. always_ff/always_comb only.
+// ============================================================================
+
+`default_nettype none
+
+module vajra_core
+  import vajra_pkg::*;
+#(
+  parameter RESET_ADDR = 32'h0000_0000
+)(
+  input  logic        clk, rst,
+  // Instruction memory
+  output logic [31:0] imem_addr,
+  input  logic [31:0] imem_rdata,
+  // Data memory
+  output logic [31:0] dmem_addr,
+  output logic [31:0] dmem_wdata,
+  output logic [3:0]  dmem_be,
+  output logic        dmem_we,
+  output logic        dmem_re,
+  input  logic [31:0] dmem_rdata,
+  input  logic        dmem_valid,
+  // Interrupts
+  input  logic        mtip, msip, meip, seip,
+  // ----- CLIC (Core-Local Interrupt Controller) -----
+  input  logic        clic_irq,       // level-gated interrupt offered by CLIC
+  input  logic [3:0]  clic_id,        // its id
+  input  logic [7:0]  clic_level,     // its level
+  output logic [7:0]  clic_mil,       // core's current running interrupt level
+  output logic [31:0] clic_mtvt,      // vector-table base (mtvt), exported for wiring
+  output logic        clic_claim,     // one-cycle accept pulse
+  output logic [3:0]  clic_claim_id,  // accepted id
+  // Debug
+  output logic        halted
+);
+
+  // =========================================================================
+  // IF Stage
+  // =========================================================================
+  logic [31:0] pc_if, pc_if_next;
+  logic        ex_redirect;
+  logic [31:0] ex_target;
+  logic        stall_if, stall_id, flush_id, flush_ex;
+  logic        mem_stall, full_stall;
+  logic        wfi_stall;               // asserted while parked on WFI (low-power halt)
+  // CLIC hardware-vectored trap-entry FSM stall (fetching table[id])
+  logic        clic_vfetch_active;
+  assign full_stall = mem_stall || wfi_stall || clic_vfetch_active;
+
+  always_comb begin
+    // The CLIC vector-fetch commit redirects PC to the fetched handler even
+    // though full_stall is still asserted this cycle (vfetch drops next cycle).
+    if      (clic_trap_commit) pc_if_next = ex_target;
+    else if (full_stall)   pc_if_next = pc_if;
+    else if (ex_redirect)  pc_if_next = ex_target;
+    else if (stall_if)     pc_if_next = pc_if;
+    else                   pc_if_next = pc_if + 32'd4;
+  end
+
+  always_ff @(posedge clk) begin
+    if (rst) pc_if <= RESET_ADDR;
+    else     pc_if <= pc_if_next;
+  end
+
+  assign imem_addr = pc_if;
+
+  // =========================================================================
+  // IF/ID register — imem is combinational (0-cycle read), so the instruction
+  // arriving on imem_rdata corresponds to the current pc_if.
+  // =========================================================================
+  logic [31:0] ifid_pc;
+  logic        ifid_valid;
+  logic [31:0] ifid_instr;
+  localparam logic [31:0] NOP_INSTR = 32'h0000_0013;
+
+  logic flush_ifid;
+  assign flush_ifid = (ex_redirect && !full_stall) || clic_accept || clic_trap_commit;
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      ifid_pc <= 32'h0; ifid_valid <= 1'b0; ifid_instr <= NOP_INSTR;
+    end else if (full_stall) begin
+      // hold
+    end else if (flush_ifid) begin
+      ifid_pc <= 32'h0; ifid_valid <= 1'b0; ifid_instr <= NOP_INSTR;
+    end else if (stall_if) begin
+      // hold (load-use bubble flushes ID/EX externally)
+    end else begin
+      ifid_pc    <= pc_if;
+      ifid_valid <= 1'b1;
+      ifid_instr <= imem_rdata;
+    end
+  end
+
+  // =========================================================================
+  // ID Stage
+  // =========================================================================
+  logic [4:0]  id_rs1, id_rs2, id_rd;
+  logic [31:0] id_imm;
+  ctrl_t       id_ctrl;
+  logic [11:0] id_csr_addr;
+  logic [2:0]  id_funct3;
+  logic [6:0]  id_funct7;
+  logic [4:0]  id_amo_op;
+  priv_t       id_priv;
+
+  logic [31:0] id_rs1_data, id_rs2_data;
+
+  logic        wb_reg_we;
+  logic [4:0]  wb_rd;
+  logic [31:0] wb_wdata;
+
+  vajra_decode u_decode (
+    .instr    (ifid_instr),
+    .priv     (id_priv),
+    .rs1      (id_rs1),     .rs2      (id_rs2),     .rd       (id_rd),
+    .imm      (id_imm),     .ctrl     (id_ctrl),
+    .csr_addr (id_csr_addr),.funct3   (id_funct3),  .funct7   (id_funct7),
+    .amo_op   (id_amo_op)
+  );
+
+  vajra_regfile u_regfile (
+    .clk      (clk),
+    .we       (wb_reg_we),
+    .rs1      (id_rs1),     .rs2      (id_rs2),     .rd       (wb_rd),
+    .wdata    (wb_wdata),
+    .rs1_data (id_rs1_data),.rs2_data (id_rs2_data)
+  );
+
+  // =========================================================================
+  // ID/EX register
+  // =========================================================================
+  logic [31:0] idex_pc;
+  logic [31:0] idex_instr;
+  logic [31:0] idex_rs1_data, idex_rs2_data;
+  logic [4:0]  idex_rs1, idex_rs2, idex_rd;
+  logic [31:0] idex_imm;
+  ctrl_t       idex_ctrl;
+  logic [11:0] idex_csr_addr;
+  logic [2:0]  idex_funct3;
+  logic        idex_valid;
+
+  logic flush_idex;
+  assign flush_idex = flush_id || (ex_redirect && !full_stall) || clic_accept || clic_trap_commit;
+
+  always_ff @(posedge clk) begin
+    if (rst || flush_idex) begin
+      idex_pc <= 32'h0; idex_instr <= NOP_INSTR;
+      idex_rs1_data <= 32'h0; idex_rs2_data <= 32'h0;
+      idex_rs1 <= 5'h0; idex_rs2 <= 5'h0; idex_rd <= 5'h0;
+      idex_imm <= 32'h0; idex_ctrl <= '0;
+      idex_csr_addr <= 12'h0; idex_funct3 <= 3'h0; idex_valid <= 1'b0;
+    end else if (full_stall || stall_id) begin
+      // hold
+    end else begin
+      idex_pc       <= ifid_pc;
+      idex_instr    <= ifid_instr;
+      idex_rs1_data <= id_rs1_data;
+      idex_rs2_data <= id_rs2_data;
+      idex_rs1      <= id_rs1;
+      idex_rs2      <= id_rs2;
+      idex_rd       <= id_rd;
+      idex_imm      <= id_imm;
+      idex_ctrl     <= id_ctrl;
+      idex_csr_addr <= id_csr_addr;
+      idex_funct3   <= id_funct3;
+      idex_valid    <= ifid_valid;
+    end
+  end
+
+  // =========================================================================
+  // EX Stage
+  // =========================================================================
+  logic [31:0] ex_fwd_rs1, ex_fwd_rs2;
+
+  logic        exmem_valid, exmem_reg_write;
+  logic [4:0]  exmem_rd;
+  logic [31:0] exmem_alu_result;
+  logic        memwb_valid, memwb_reg_write;
+  logic [4:0]  memwb_rd;
+  logic [31:0] memwb_result;
+  logic [31:0] exmem_result;             // forward decl for slang -- driven below
+
+  vajra_hazard u_hazard (
+    .idex_valid       (idex_valid),
+    .idex_mem_read    (idex_ctrl.is_load),
+    .idex_rd          (idex_rd),
+    .exmem_valid      (exmem_valid),
+    .exmem_reg_write  (exmem_reg_write),
+    .exmem_rd         (exmem_rd),
+    .exmem_alu_result (exmem_result),
+    .memwb_valid      (memwb_valid),
+    .memwb_reg_write  (memwb_reg_write),
+    .memwb_rd         (memwb_rd),
+    .memwb_result     (memwb_result),
+    .id_rs1           (id_rs1),
+    .id_rs2           (id_rs2),
+    .ex_rs1           (idex_rs1),
+    .ex_rs2           (idex_rs2),
+    .ex_rs1_orig      (idex_rs1_data),
+    .ex_rs2_orig      (idex_rs2_data),
+    .stall_if         (stall_if),
+    .stall_id         (stall_id),
+    .flush_id         (flush_id),
+    .flush_ex         (flush_ex),
+    .fwd_rs1          (ex_fwd_rs1),
+    .fwd_rs2          (ex_fwd_rs2)
+  );
+
+  logic [31:0] alu_a, alu_b, alu_result;
+  logic        alu_zero;
+
+  always_comb begin
+    if (idex_ctrl.is_auipc || idex_ctrl.is_jal) alu_a = idex_pc;
+    else                                        alu_a = ex_fwd_rs1;
+    alu_b = idex_ctrl.use_imm ? idex_imm : ex_fwd_rs2;
+  end
+
+  vajra_alu u_alu (.a(alu_a), .b(alu_b), .op(idex_ctrl.alu_op),
+                   .result(alu_result), .zero(alu_zero));
+
+  logic branch_taken;
+  always_comb begin
+    case (idex_funct3)
+      3'b000:  branch_taken = (ex_fwd_rs1 == ex_fwd_rs2);
+      3'b001:  branch_taken = (ex_fwd_rs1 != ex_fwd_rs2);
+      3'b100:  branch_taken = ($signed(ex_fwd_rs1) <  $signed(ex_fwd_rs2));
+      3'b101:  branch_taken = ($signed(ex_fwd_rs1) >= $signed(ex_fwd_rs2));
+      3'b110:  branch_taken = (ex_fwd_rs1 <  ex_fwd_rs2);
+      3'b111:  branch_taken = (ex_fwd_rs1 >= ex_fwd_rs2);
+      default: branch_taken = 1'b0;
+    endcase
+  end
+
+  logic [31:0] jalr_target_pre;
+  logic [31:0] jalr_target;
+  assign jalr_target_pre = ex_fwd_rs1 + idex_imm;
+  assign jalr_target     = {jalr_target_pre[31:1], 1'b0};
+
+  logic [31:0] ex_pc4;
+  assign ex_pc4 = idex_pc + 32'd4;
+
+  // Branch target is PC+imm.  We cannot reuse alu_result because the ALU is
+  // wired to compute the comparison (e.g. SUB) using rs1/rs2 as operands.
+  logic [31:0] branch_target;
+  assign branch_target = idex_pc + idex_imm;
+
+  // System instruction sub-types
+  logic is_ecall, is_ebreak, is_mret, is_sret, is_wfi;
+  always_comb begin
+    is_ecall  = idex_ctrl.is_system && (idex_instr[31:20] == 12'h000);
+    is_ebreak = idex_ctrl.is_system && (idex_instr[31:20] == 12'h001);
+    is_mret   = idex_ctrl.is_system && (idex_instr[31:20] == 12'h302);
+    is_sret   = idex_ctrl.is_system && (idex_instr[31:20] == 12'h102);
+    is_wfi    = idex_ctrl.is_system && (idex_instr[31:20] == 12'h105);
+  end
+
+  // CSR interface
+  logic        csr_we;
+  logic [31:0] csr_rdata;
+  logic        csr_illegal;
+  logic [31:0] csr_tvec;
+  logic [31:0] csr_epc;
+  logic        csr_int_pending;
+  logic [31:0] csr_int_cause;
+  priv_t       csr_priv;
+  logic [7:0]  pmpcfg_arr  [0:PMP_N-1];
+  logic [31:0] pmpaddr_arr [0:PMP_N-1];
+
+  assign csr_we = idex_ctrl.is_csr && idex_valid && !full_stall;
+
+  // EX-stage trap detection
+  logic        ex_trap_en;
+  logic [31:0] ex_trap_cause, ex_trap_tval;
+
+  always_comb begin
+    ex_trap_en    = 1'b0;
+    ex_trap_cause = 32'h0;
+    ex_trap_tval  = 32'h0;
+    if (csr_int_pending && idex_valid) begin
+      ex_trap_en    = 1'b1;
+      ex_trap_cause = csr_int_cause;
+    end else if (idex_valid && is_ecall) begin
+      ex_trap_en    = 1'b1;
+      case (csr_priv)
+        PRIV_U:  ex_trap_cause = CAUSE_ECALL_U;
+        PRIV_S:  ex_trap_cause = CAUSE_ECALL_S;
+        default: ex_trap_cause = CAUSE_ECALL_M;
+      endcase
+    end else if (idex_valid && is_ebreak) begin
+      ex_trap_en    = 1'b1;
+      ex_trap_cause = CAUSE_BREAKPOINT;
+      ex_trap_tval  = idex_pc;
+    end else if (idex_valid && idex_ctrl.is_illegal) begin
+      ex_trap_en    = 1'b1;
+      ex_trap_cause = CAUSE_ILLEGAL;
+      ex_trap_tval  = idex_instr;
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // WFI low-power halt.
+  //   When a valid WFI reaches EX and no enabled interrupt is pending, park the
+  //   whole pipeline (full_stall) holding WFI in EX.  The parking condition drops
+  //   the cycle csr_int_pending rises, so full_stall deasserts and the normal
+  //   interrupt-trap redirect (ex_trap_en -> mtvec) proceeds.  A pending mem_stall
+  //   takes priority so we never park mid memory access.
+  // -------------------------------------------------------------------------
+  always_comb begin
+    wfi_stall = is_wfi && idex_valid && !mem_stall && !csr_int_pending && !clic_irq;
+  end
+
+  // MEM-stage trap signals (forward declarations)
+  logic        mem_trap_en;
+  logic [31:0] mem_trap_cause, mem_trap_tval, mem_trap_pc;
+
+  // -------------------------------------------------------------------------
+  // CLIC hardware-vectored trap entry (forward declarations).
+  //   FSM: IDLE -> VFETCH (issue load of mtvt+id*4) -> accept on dmem_valid.
+  // -------------------------------------------------------------------------
+  logic        clic_accept;            // decide to accept the CLIC offer this cycle
+  logic        clic_vfetch_start;      // enter VFETCH next cycle
+  logic [31:0] clic_vaddr_r;           // latched vector-table pointer address
+  logic [3:0]  clic_pend_id_r;         // latched accepted id
+  logic [7:0]  clic_pend_level_r;      // latched accepted level
+  logic [31:0] clic_pend_pc_r;         // PC of the interrupted instruction
+  logic        clic_trap_commit;       // final accept cycle (vector fetched)
+  logic [31:0] clic_target;            // fetched handler address
+  logic [7:0]  csr_mil;                // core's current running level (from CSR)
+  logic [31:0] csr_mtvt;               // mtvt base (from CSR)
+
+  logic        trap_en_csr;
+  logic [31:0] trap_cause_csr, trap_tval_csr, trap_pc_csr;
+  always_comb begin
+    if (clic_trap_commit) begin
+      // CLIC accept owns the CSR this cycle: it drives mepc via trap_pc.  The
+      // standard trap path is suppressed (clic_trap_en handled separately in
+      // the CSR, but keep trap_en_csr low so both don't fire).
+      trap_en_csr    = 1'b0;
+      trap_cause_csr = 32'h0;
+      trap_tval_csr  = 32'h0;
+      trap_pc_csr    = clic_pend_pc_r;
+    end else if (mem_trap_en) begin
+      trap_en_csr    = 1'b1;
+      trap_cause_csr = mem_trap_cause;
+      trap_tval_csr  = mem_trap_tval;
+      trap_pc_csr    = mem_trap_pc;
+    end else begin
+      trap_en_csr    = ex_trap_en;
+      trap_cause_csr = ex_trap_cause;
+      trap_tval_csr  = ex_trap_tval;
+      trap_pc_csr    = idex_pc;
+    end
+  end
+
+  vajra_csr #(.HART_ID(0)) u_csr (
+    .clk         (clk),         .rst         (rst),
+    .csr_we      (csr_we),
+    .csr_addr    (idex_csr_addr),
+    .csr_op      (idex_funct3),
+    .csr_wdata   (ex_fwd_rs1),
+    .csr_rdata   (csr_rdata),
+    .csr_illegal (csr_illegal),
+    .trap_en     (trap_en_csr),
+    .trap_cause  (trap_cause_csr),
+    .trap_pc     (trap_pc_csr),
+    .trap_tval   (trap_tval_csr),
+    .tvec_out    (csr_tvec),
+    .mret_en     (is_mret && idex_valid && !full_stall),
+    .sret_en     (is_sret && idex_valid && !full_stall),
+    .epc_out     (csr_epc),
+    .mtip        (mtip),        .msip        (msip),
+    .meip        (meip),        .seip        (seip),
+    .int_pending (csr_int_pending),
+    .int_cause   (csr_int_cause),
+    .clic_irq        (clic_irq),
+    .clic_id         (clic_id),
+    .clic_level      (clic_level),
+    .mil_out         (csr_mil),
+    .mtvt_out        (csr_mtvt),
+    .clic_trap_en    (clic_trap_commit),
+    .clic_trap_id    (clic_pend_id_r),
+    .clic_trap_level (clic_pend_level_r),
+    .instret_inc (wb_reg_we),
+    .pmpcfg_out  (pmpcfg_arr),
+    .pmpaddr_out (pmpaddr_arr),
+    .priv_out    (csr_priv)
+  );
+
+  assign id_priv = csr_priv;
+
+  // Pipeline redirect
+  always_comb begin
+    ex_redirect = 1'b0;
+    ex_target   = 32'h0;
+    if (clic_trap_commit) begin
+      // Hardware-vectored CLIC entry: jump to the fetched table entry.  This
+      // fires on the final vfetch cycle even though full_stall is still high.
+      ex_redirect = 1'b1;
+      ex_target   = clic_target;
+    end else if (full_stall) begin
+      ex_redirect = 1'b0;
+    end else if (trap_en_csr) begin
+      ex_redirect = 1'b1;
+      ex_target   = csr_tvec;
+    end else if (idex_valid && (is_mret || is_sret)) begin
+      ex_redirect = 1'b1;
+      ex_target   = csr_epc;
+    end else if (idex_valid && idex_ctrl.is_jalr) begin
+      ex_redirect = 1'b1;
+      ex_target   = jalr_target;
+    end else if (idex_valid && idex_ctrl.is_jal) begin
+      ex_redirect = 1'b1;
+      ex_target   = alu_result;
+    end else if (idex_valid && idex_ctrl.is_branch && branch_taken) begin
+      ex_redirect = 1'b1;
+      ex_target   = branch_target;
+    end
+  end
+
+  // =========================================================================
+  // CLIC hardware-vectored, level-preemptive trap-entry FSM.
+  //
+  // When the CLIC offers an interrupt (already level-gated for preemption in
+  // the CLIC block) and a valid instruction sits at the EX boundary with no
+  // competing exception, we:
+  //   1. latch the interrupted PC, the id, the level, and the vector-table
+  //      pointer address mtvt + id*4;
+  //   2. enter VFETCH, stalling the pipe and issuing a data-bus read of that
+  //      pointer to obtain the handler address (real hardware vectoring);
+  //   3. on read-valid, commit: push the running level (in the CSR), latch
+  //      mepc/mcause, pulse claim to clear CLIC pending, and redirect PC to the
+  //      fetched handler address.
+  // Preemption falls out for free: the CLIC only raises clic_irq when the best
+  // pending level exceeds the core's running level (csr_mil), so a handler is
+  // interrupted only by a strictly higher level; equal/lower is held pending.
+  // =========================================================================
+  logic vfetch_r;
+  assign clic_vfetch_active = vfetch_r;
+
+  // Accept the offer at an instruction boundary with no competing trap.
+  assign clic_accept = clic_irq && idex_valid && !vfetch_r
+                     && !mem_stall && !mem_trap_en && !ex_trap_en;
+
+  // Commit on the read-valid cycle of the vector fetch.
+  assign clic_trap_commit = vfetch_r && dmem_valid;
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      vfetch_r          <= 1'b0;
+      clic_vaddr_r      <= 32'h0;
+      clic_pend_id_r    <= 4'h0;
+      clic_pend_level_r <= 8'h0;
+      clic_pend_pc_r    <= 32'h0;
+    end else if (!vfetch_r) begin
+      if (clic_accept) begin
+        vfetch_r          <= 1'b1;
+        clic_pend_id_r    <= clic_id;
+        clic_pend_level_r <= clic_level;
+        clic_pend_pc_r    <= idex_pc;
+        clic_vaddr_r      <= csr_mtvt + {24'h0, clic_id, 2'b00};   // mtvt + id*4
+      end
+    end else begin
+      // in VFETCH: leave when the vector read returns
+      if (dmem_valid) vfetch_r <= 1'b0;
+    end
+  end
+
+  assign clic_target   = dmem_rdata;
+  assign clic_claim    = clic_trap_commit;
+  assign clic_claim_id = clic_pend_id_r;
+  assign clic_mil      = csr_mil;
+  assign clic_mtvt     = csr_mtvt;
+
+  // Pipeline squash: normal EX redirect, OR the CLIC commit (which happens while
+  // full_stall is still asserted so the plain `ex_redirect && !full_stall`
+  // condition would miss it).
+  logic pipe_squash;
+  assign pipe_squash = (ex_redirect && !full_stall) || clic_trap_commit;
+
+  // =========================================================================
+  // EX result for forwarding & writeback (picks ALU / CSR / PC4).
+  // WB_MEM cannot be forwarded from EXMEM because the load-use stall
+  // guarantees no dependent instruction is in EX when a load is in EXMEM.
+  // =========================================================================
+  logic [31:0] ex_result;
+  always_comb begin
+    case (idex_ctrl.wb_sel)
+      WB_CSR : ex_result = csr_rdata;
+      WB_PC4 : ex_result = ex_pc4;
+      default: ex_result = alu_result;
+    endcase
+  end
+
+  // =========================================================================
+  // EX/MEM register
+  // =========================================================================
+  logic [31:0] exmem_pc, exmem_fwd_rs2, exmem_pc4, exmem_csr_rdata;
+  // exmem_result declared above (forward-decl for slang)
+  ctrl_t       exmem_ctrl;
+  logic [2:0]  exmem_funct3;
+  priv_t       exmem_priv;
+
+  logic flush_exmem;
+  assign flush_exmem = flush_ex || (ex_redirect && !full_stall) || clic_accept;
+
+  always_ff @(posedge clk) begin
+    // wfi_stall drains EX/MEM to a bubble: the previous instruction has already
+    // completed MEM the cycle WFI entered EX, so holding it live would re-fire a
+    // store/load every parked cycle.  WFI itself carries no memory/reg side effect.
+    if (rst || flush_exmem || wfi_stall) begin
+      exmem_pc <= 32'h0; exmem_alu_result <= 32'h0; exmem_fwd_rs2 <= 32'h0;
+      exmem_rd <= 5'h0;  exmem_ctrl <= '0; exmem_pc4 <= 32'h0;
+      exmem_csr_rdata <= 32'h0; exmem_valid <= 1'b0;
+      exmem_funct3 <= 3'h0; exmem_reg_write <= 1'b0;
+      exmem_priv   <= PRIV_M;
+      exmem_result <= 32'h0;
+    end else if (full_stall) begin
+      // hold
+    end else begin
+      exmem_pc         <= idex_pc;
+      exmem_alu_result <= alu_result;
+      exmem_fwd_rs2    <= ex_fwd_rs2;
+      exmem_rd         <= idex_rd;
+      exmem_ctrl       <= idex_ctrl;
+      exmem_pc4        <= ex_pc4;
+      exmem_csr_rdata  <= csr_rdata;
+      exmem_valid      <= idex_valid && !ex_trap_en;
+      exmem_funct3     <= idex_funct3;
+      exmem_reg_write  <= idex_ctrl.reg_write;
+      exmem_priv       <= csr_priv;
+      exmem_result     <= ex_result;
+    end
+  end
+
+  // =========================================================================
+  // MEM Stage
+  // =========================================================================
+  logic [31:0] mem_addr;
+  logic        misalign_load, misalign_store;
+  assign mem_addr = exmem_alu_result;
+
+  always_comb begin
+    misalign_load  = 1'b0;
+    misalign_store = 1'b0;
+    if (exmem_valid) begin
+      case (exmem_ctrl.mem_width)
+        MW_HALF: begin
+          misalign_load  = exmem_ctrl.mem_read  && mem_addr[0];
+          misalign_store = exmem_ctrl.mem_write && mem_addr[0];
+        end
+        MW_WORD: begin
+          misalign_load  = exmem_ctrl.mem_read  && (mem_addr[1:0] != 2'b00);
+          misalign_store = exmem_ctrl.mem_write && (mem_addr[1:0] != 2'b00);
+        end
+        default: ;
+      endcase
+    end
+  end
+
+  // PMP check for data access
+  logic        pmp_load_ok, pmp_store_ok;
+  logic [1:0]  pmp_size_log2;
+  always_comb begin
+    case (exmem_ctrl.mem_width)
+      MW_BYTE: pmp_size_log2 = 2'd0;
+      MW_HALF: pmp_size_log2 = 2'd1;
+      default: pmp_size_log2 = 2'd2;
+    endcase
+  end
+
+  vajra_pmp u_pmp_r (
+    .pmpcfg     (pmpcfg_arr),
+    .pmpaddr    (pmpaddr_arr),
+    .addr       (mem_addr),
+    .size_log2  (pmp_size_log2),
+    .acc        (PMP_ACC_R),
+    .priv       (exmem_priv),
+    .allow      (pmp_load_ok)
+  );
+  vajra_pmp u_pmp_w (
+    .pmpcfg     (pmpcfg_arr),
+    .pmpaddr    (pmpaddr_arr),
+    .addr       (mem_addr),
+    .size_log2  (pmp_size_log2),
+    .acc        (PMP_ACC_W),
+    .priv       (exmem_priv),
+    .allow      (pmp_store_ok)
+  );
+
+  logic load_fault, store_fault;
+  assign load_fault  = exmem_valid && exmem_ctrl.mem_read  && !pmp_load_ok  && !misalign_load;
+  assign store_fault = exmem_valid && exmem_ctrl.mem_write && !pmp_store_ok && !misalign_store;
+
+  always_comb begin
+    if (misalign_load) begin
+      mem_trap_en = 1'b1; mem_trap_cause = CAUSE_LOAD_ALIGN;
+      mem_trap_tval = mem_addr; mem_trap_pc = exmem_pc;
+    end else if (misalign_store) begin
+      mem_trap_en = 1'b1; mem_trap_cause = CAUSE_STORE_ALIGN;
+      mem_trap_tval = mem_addr; mem_trap_pc = exmem_pc;
+    end else if (load_fault) begin
+      mem_trap_en = 1'b1; mem_trap_cause = CAUSE_LOAD_FAULT;
+      mem_trap_tval = mem_addr; mem_trap_pc = exmem_pc;
+    end else if (store_fault) begin
+      mem_trap_en = 1'b1; mem_trap_cause = CAUSE_STORE_FAULT;
+      mem_trap_tval = mem_addr; mem_trap_pc = exmem_pc;
+    end else begin
+      mem_trap_en = 1'b0; mem_trap_cause = 32'h0;
+      mem_trap_tval = 32'h0; mem_trap_pc = 32'h0;
+    end
+  end
+
+  assign mem_stall = (exmem_ctrl.mem_read || exmem_ctrl.mem_write)
+                   && exmem_valid && !dmem_valid
+                   && !mem_trap_en;
+
+  logic [3:0] mem_be;
+  always_comb begin
+    case (exmem_ctrl.mem_width)
+      MW_BYTE: mem_be = 4'b0001 << mem_addr[1:0];
+      MW_HALF: mem_be = mem_addr[1] ? 4'b1100 : 4'b0011;
+      MW_WORD: mem_be = 4'b1111;
+      default: mem_be = 4'b1111;
+    endcase
+  end
+
+  logic [31:0] mem_wdata_aligned;
+  always_comb begin
+    case (exmem_ctrl.mem_width)
+      MW_BYTE: mem_wdata_aligned = {4{exmem_fwd_rs2[7:0]}};
+      MW_HALF: mem_wdata_aligned = {2{exmem_fwd_rs2[15:0]}};
+      default: mem_wdata_aligned = exmem_fwd_rs2;
+    endcase
+  end
+
+  // During a CLIC vector fetch the FSM takes exclusive control of the data bus
+  // to read the handler pointer from the vector table (mtvt + id*4).  The MEM
+  // stage is frozen by full_stall, so its access is safely suspended meanwhile.
+  assign dmem_addr  = vfetch_r ? clic_vaddr_r        : mem_addr;
+  assign dmem_wdata = mem_wdata_aligned;
+  assign dmem_be    = vfetch_r ? 4'b1111             : mem_be;
+  assign dmem_we    = vfetch_r ? 1'b0
+                    : (exmem_ctrl.mem_write && exmem_valid && !mem_trap_en);
+  assign dmem_re    = vfetch_r ? 1'b1
+                    : (exmem_ctrl.mem_read  && exmem_valid && !mem_trap_en);
+
+  // =========================================================================
+  // MEM/WB register
+  // =========================================================================
+  logic [31:0] memwb_pc, memwb_alu_result, memwb_mem_rdata_raw, memwb_pc4, memwb_csr_rdata;
+  ctrl_t       memwb_ctrl;
+  logic [2:0]  memwb_funct3;
+  logic [1:0]  memwb_addr_lsb;
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      memwb_pc <= 32'h0; memwb_alu_result <= 32'h0;
+      memwb_mem_rdata_raw <= 32'h0; memwb_rd <= 5'h0;
+      memwb_ctrl <= '0; memwb_pc4 <= 32'h0; memwb_csr_rdata <= 32'h0;
+      memwb_valid <= 1'b0; memwb_funct3 <= 3'h0;
+      memwb_addr_lsb <= 2'h0; memwb_reg_write <= 1'b0;
+    end else if (wfi_stall) begin
+      // Parked on WFI: drain WB to a bubble so nothing retires while halted
+      // (no repeated writeback / instret inflation during the low-power wait).
+      memwb_valid     <= 1'b0;
+      memwb_reg_write <= 1'b0;
+    end else if (full_stall) begin
+      if (dmem_valid && exmem_ctrl.mem_read)
+        memwb_mem_rdata_raw <= dmem_rdata;
+    end else begin
+      memwb_pc            <= exmem_pc;
+      memwb_alu_result    <= exmem_alu_result;
+      memwb_mem_rdata_raw <= dmem_rdata;
+      memwb_rd            <= exmem_rd;
+      memwb_ctrl          <= exmem_ctrl;
+      memwb_pc4           <= exmem_pc4;
+      memwb_csr_rdata     <= exmem_csr_rdata;
+      memwb_valid         <= exmem_valid && !mem_trap_en;
+      memwb_funct3        <= exmem_funct3;
+      memwb_addr_lsb      <= mem_addr[1:0];
+      memwb_reg_write     <= exmem_ctrl.reg_write && !mem_trap_en;
+    end
+  end
+
+  // =========================================================================
+  // WB Stage
+  // =========================================================================
+  logic [31:0] mem_rdata_ext;
+  logic [7:0]  mem_byte;
+  logic [15:0] mem_half;
+
+  always_comb begin
+    case (memwb_addr_lsb)
+      2'b00: mem_byte = memwb_mem_rdata_raw[ 7: 0];
+      2'b01: mem_byte = memwb_mem_rdata_raw[15: 8];
+      2'b10: mem_byte = memwb_mem_rdata_raw[23:16];
+      2'b11: mem_byte = memwb_mem_rdata_raw[31:24];
+      default: mem_byte = 8'h0;
+    endcase
+    mem_half = memwb_addr_lsb[1] ? memwb_mem_rdata_raw[31:16]
+                                  : memwb_mem_rdata_raw[15: 0];
+    case (memwb_ctrl.mem_width)
+      MW_BYTE: mem_rdata_ext = memwb_ctrl.mem_signed ? {{24{mem_byte[7]}},  mem_byte}
+                                                     : {24'h0, mem_byte};
+      MW_HALF: mem_rdata_ext = memwb_ctrl.mem_signed ? {{16{mem_half[15]}}, mem_half}
+                                                     : {16'h0, mem_half};
+      default: mem_rdata_ext = memwb_mem_rdata_raw;
+    endcase
+  end
+
+  always_comb begin
+    case (memwb_ctrl.wb_sel)
+      WB_MEM : memwb_result = mem_rdata_ext;
+      WB_PC4 : memwb_result = memwb_pc4;
+      WB_CSR : memwb_result = memwb_csr_rdata;
+      default: memwb_result = memwb_alu_result;
+    endcase
+  end
+
+  assign wb_wdata  = memwb_result;
+  assign wb_rd     = memwb_rd;
+  assign wb_reg_we = memwb_valid && memwb_reg_write && (memwb_rd != 5'h0);
+
+  // =========================================================================
+  // HALTED — fired when ECALL/EBREAK/illegal trap hits with tvec==0 (no handler)
+  // =========================================================================
+  always_ff @(posedge clk) begin
+    if (rst) halted <= 1'b0;
+    else if (trap_en_csr && (csr_tvec == 32'h0)) halted <= 1'b1;
+  end
+
+endmodule
+
+`default_nettype wire
