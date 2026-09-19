@@ -93,13 +93,6 @@ module vajra_core
   assign imem_addr = {pc_if[31:2], 2'b00} + (fb_hit ? 32'd4 : 32'd0);
   assign if_lo     = fb_hit   ? fb_data
                    : pc_if[1] ? imem_rdata[31:16] : imem_rdata[15:0];
-  // Written as an if (not a compare feeding the PC adder) so that, in
-  // simulation, fetching uninitialized (X) memory past the end of a program
-  // still advances pc_if by a defined amount, as the 32-bit-only fetch did.
-  always_comb begin
-    if_rvc = 1'b1;
-    if (if_lo[1:0] == 2'b11) if_rvc = 1'b0;
-  end
 
   always_comb begin
     if (if_rvc) begin
@@ -117,10 +110,13 @@ module vajra_core
     end
   end
 
+  // The expander is the single source of truth for the instruction length:
+  // if_rvc comes straight out of it and drives both the fetch path above and
+  // the PC increment below.
   vajra_compress u_rvc (
     .instr16       (if_lo),
     .instr32       (if_c_instr32),
-    .is_compressed (/* same as if_rvc */),
+    .is_compressed (if_rvc),
     .illegal       (if_c_illegal)
   );
 

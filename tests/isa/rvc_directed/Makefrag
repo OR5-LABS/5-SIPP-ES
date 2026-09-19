@@ -7,4 +7,5 @@ rvc_directed_sc_tests = \
 	straddle \
 	cjump \
 	ctrap \
+	zcb \
 

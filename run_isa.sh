@@ -4,13 +4,14 @@
 # SoC testbench (tb/tb_vajra.sv, unmodified SoC).
 #
 #   ./run_isa.sh                      all suites: rv32ui rv32um rv32ua rv32uc
-#                                     rv32mi rv32si
+#                                     rv32uzbb rv32mi rv32si
 #   ./run_isa.sh rv32ui rv32um        selected suites only
 #   ISA_MARCH=rv32imac ./run_isa.sh   build every test with -march=rv32imac
 #                                     (see run_isa_rvc.sh): the assembler then
-#                                     emits compressed instructions throughout
-#                                     (default: rv32ima, 32-bit code except
-#                                     the rv32uc suite's own .option rvc)
+#                                     emits compressed instructions throughout,
+#                                     Zcb ones included (default: rv32ima,
+#                                     32-bit code except the rv32uc suite's
+#                                     own .option rvc)
 #
 # Sources: third_party/riscv-tests (vendored test bodies + test_macros.h, with
 # LICENSE) and a Vajra adaptation of the riscv-test-env "p" environment
@@ -31,9 +32,16 @@ GCC="$TC/riscv-none-elf-gcc"; OBJCOPY="$TC/riscv-none-elf-objcopy"
 IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
 RT=third_party/riscv-tests
 MARCH="${ISA_MARCH:-rv32ima}"
-case "$MARCH" in rv32ima|rv32imac) ;; *) echo "ISA_MARCH must be rv32ima or rv32imac"; exit 1 ;; esac
+# Extensions every suite is built with.  Zcb is only added to the compressed
+# build: it implies Zca, so adding it to rv32ima would let the assembler
+# compress that build too and the 32-bit-code run would no longer be one.
+case "$MARCH" in
+  rv32ima)  ARCH_EXT="_zicsr_zifencei_zbb" ;;
+  rv32imac) ARCH_EXT="_zicsr_zifencei_zbb_zcb" ;;
+  *) echo "ISA_MARCH must be rv32ima or rv32imac"; exit 1 ;;
+esac
 OUT=build/isa-$MARCH
-SUITES="${*:-rv32ui rv32um rv32ua rv32uc rv32mi rv32si}"
+SUITES="${*:-rv32ui rv32um rv32ua rv32uc rv32uzbb rv32mi rv32si}"
 MAXCYC=200000
 
 # Tests that cannot run on Vajra, with the reason.  Format: suite/test|reason
@@ -45,7 +53,7 @@ rv32ui/ma_data|needs misaligned loads/stores in hardware (Vajra traps them, as t
 skip_reason() { printf '%s\n' "$SKIP" | sed -n "s#^$1|##p"; }
 
 mkdir -p "$OUT" sim
-echo "Compiling Vajra SoC testbench ... (tests built with -march=${MARCH}_zicsr_zifencei)"
+echo "Compiling Vajra SoC testbench ... (tests built with -march=${MARCH}${ARCH_EXT})"
 if ! "$IVL" -g2012 -I rtl/core -I rtl/soc -o sim/tb_vajra_isa_$MARCH \
   rtl/core/vajra_pkg.sv rtl/core/vajra_alu.sv rtl/core/vajra_regfile.sv \
   rtl/core/vajra_decode.sv rtl/core/vajra_compress.sv rtl/core/vajra_hazard.sv \
@@ -64,9 +72,12 @@ for d in $SUITES; do
   elif [ -d "tests/isa/$d" ]; then sdir="tests/isa/$d"
   else echo "unknown suite $d"; exit 1; fi
   # test list = the <suite>_sc_tests variable of the suite's Makefrag
-  # (from its "=" line up to the next blank line, backslashes removed)
+  # (from its "=" line up to the next blank line, backslashes removed).
+  # Carriage returns are dropped too: a vendored Makefrag checked out with
+  # CRLF line endings would otherwise leave a stray CR on the last test name
+  # of each line and every such test would be reported "source missing".
   tests=$(sed -n '/_sc_tests[[:space:]]*=/,/^[[:space:]]*$/p' "$sdir/Makefrag" \
-          | sed '1d' | tr -d '\\')
+          | sed '1d' | tr -d '\\\r')
   for t in $tests; do
     name="$d/$t"
     why=$(skip_reason "$name")
@@ -78,7 +89,7 @@ for d in $SUITES; do
       printf "  %-26s FAIL (source missing)\n" "$name"; fail=$((fail+1)); failed="$failed $name"; continue
     fi
     elf="$OUT/$d-$t.elf"; bin="$OUT/$d-$t.bin"; hex="$OUT/$d-$t.hex"
-    if ! "$GCC" -march=${MARCH}_zicsr_zifencei -mabi=ilp32 -static -mcmodel=medany \
+    if ! "$GCC" -march=${MARCH}${ARCH_EXT} -mabi=ilp32 -static -mcmodel=medany \
          -fvisibility=hidden -nostdlib -nostartfiles -Wl,--no-relax \
          -I "$RT/env" -I "$RT/isa/macros/scalar" -T "$RT/env/link.ld" \
          "$src" -o "$elf" > "$OUT/$d-$t.cc.log" 2>&1; then

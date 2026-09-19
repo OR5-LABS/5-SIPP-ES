@@ -29,9 +29,11 @@ jobs:
 
       # run_tests.sh runs every script listed in tests/expected.txt:
       # build.sh (SoC self-checking gate), run_isa.sh (official riscv-tests
-      # rv32ui/um/ua/uc/mi/si on the Vajra SoC testbench), run_isa_rvc.sh (the
-      # same suites rebuilt with -march=rv32imac, so compressed instructions
-      # are used throughout) and run_rvc_directed.sh (directed RV32C tests).
+      # rv32ui/um/ua/uc/uzbb/mi/si on the Vajra SoC testbench), run_isa_rvc.sh
+      # (the same suites rebuilt with -march=rv32imac_..._zcb, so compressed
+      # instructions are used throughout), run_rvc_directed.sh (directed
+      # RV32C/Zcb tests) and run_arch_test.sh (the official riscv-arch-test
+      # Zcb suite).
       - name: Run tests
         run: bash run_tests.sh
 
@@ -43,9 +45,13 @@ jobs:
         if: always()
         run: cat build/test-logs/run_isa_rvc.log || true
 
-      - name: Show directed RV32C test results
+      - name: Show directed RV32C/Zcb test results
         if: always()
         run: cat build/test-logs/run_rvc_directed.log || true
+
+      - name: Show riscv-arch-test Zcb results
+        if: always()
+        run: cat build/test-logs/run_arch_test.log || true
 
       - name: Upload logs
         if: always()
@@ -55,3 +61,4 @@ jobs:
           path: |
             build/test-logs/
             build/isa-*/*.log
+            build/arch-test/*.log
