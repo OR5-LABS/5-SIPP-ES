@@ -6,6 +6,11 @@
 #   ./run_isa.sh                      all suites: rv32ui rv32um rv32ua rv32uc
 #                                     rv32mi rv32si
 #   ./run_isa.sh rv32ui rv32um        selected suites only
+#   ISA_MARCH=rv32imac ./run_isa.sh   build every test with -march=rv32imac
+#                                     (see run_isa_rvc.sh): the assembler then
+#                                     emits compressed instructions throughout
+#                                     (default: rv32ima, 32-bit code except
+#                                     the rv32uc suite's own .option rvc)
 #
 # Sources: third_party/riscv-tests (vendored test bodies + test_macros.h, with
 # LICENSE) and a Vajra adaptation of the riscv-test-env "p" environment
@@ -25,7 +30,9 @@ TC="${RISCV_TC:-$(dirname "$(command -v riscv-none-elf-gcc || echo /opt/riscv/bi
 GCC="$TC/riscv-none-elf-gcc"; OBJCOPY="$TC/riscv-none-elf-objcopy"
 IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
 RT=third_party/riscv-tests
-OUT=build/isa
+MARCH="${ISA_MARCH:-rv32ima}"
+case "$MARCH" in rv32ima|rv32imac) ;; *) echo "ISA_MARCH must be rv32ima or rv32imac"; exit 1 ;; esac
+OUT=build/isa-$MARCH
 SUITES="${*:-rv32ui rv32um rv32ua rv32uc rv32mi rv32si}"
 MAXCYC=200000
 
@@ -38,8 +45,8 @@ rv32ui/ma_data|needs misaligned loads/stores in hardware (Vajra traps them, as t
 skip_reason() { printf '%s\n' "$SKIP" | sed -n "s#^$1|##p"; }
 
 mkdir -p "$OUT" sim
-echo "Compiling Vajra SoC testbench ..."
-if ! "$IVL" -g2012 -I rtl/core -I rtl/soc -o sim/tb_vajra_isa \
+echo "Compiling Vajra SoC testbench ... (tests built with -march=${MARCH}_zicsr_zifencei)"
+if ! "$IVL" -g2012 -I rtl/core -I rtl/soc -o sim/tb_vajra_isa_$MARCH \
   rtl/core/vajra_pkg.sv rtl/core/vajra_alu.sv rtl/core/vajra_regfile.sv \
   rtl/core/vajra_decode.sv rtl/core/vajra_compress.sv rtl/core/vajra_hazard.sv \
   rtl/core/vajra_pmp.sv rtl/core/vajra_csr.sv rtl/core/vajra_core.sv \
@@ -52,10 +59,13 @@ fi
 
 pass=0; fail=0; skip=0; failed=""
 for d in $SUITES; do
-  [ -d "$RT/isa/$d" ] || { echo "unknown suite $d"; exit 1; }
-  # test list = the <suite>_sc_tests variable of the official Makefrag
+  # official suites live in $RT/isa, Vajra's directed suites in tests/isa
+  if   [ -d "$RT/isa/$d" ];  then sdir="$RT/isa/$d"
+  elif [ -d "tests/isa/$d" ]; then sdir="tests/isa/$d"
+  else echo "unknown suite $d"; exit 1; fi
+  # test list = the <suite>_sc_tests variable of the suite's Makefrag
   # (from its "=" line up to the next blank line, backslashes removed)
-  tests=$(sed -n '/_sc_tests[[:space:]]*=/,/^[[:space:]]*$/p' "$RT/isa/$d/Makefrag" \
+  tests=$(sed -n '/_sc_tests[[:space:]]*=/,/^[[:space:]]*$/p' "$sdir/Makefrag" \
           | sed '1d' | tr -d '\\')
   for t in $tests; do
     name="$d/$t"
@@ -63,12 +73,12 @@ for d in $SUITES; do
     if [ -n "$why" ]; then
       printf "  %-26s SKIP (%s)\n" "$name" "$why"; skip=$((skip+1)); continue
     fi
-    src="$RT/isa/$d/$t.S"
+    src="$sdir/$t.S"
     if [ ! -f "$src" ]; then
       printf "  %-26s FAIL (source missing)\n" "$name"; fail=$((fail+1)); failed="$failed $name"; continue
     fi
     elf="$OUT/$d-$t.elf"; bin="$OUT/$d-$t.bin"; hex="$OUT/$d-$t.hex"
-    if ! "$GCC" -march=rv32ima_zicsr_zifencei -mabi=ilp32 -static -mcmodel=medany \
+    if ! "$GCC" -march=${MARCH}_zicsr_zifencei -mabi=ilp32 -static -mcmodel=medany \
          -fvisibility=hidden -nostdlib -nostartfiles -Wl,--no-relax \
          -I "$RT/env" -I "$RT/isa/macros/scalar" -T "$RT/env/link.ld" \
          "$src" -o "$elf" > "$OUT/$d-$t.cc.log" 2>&1; then
@@ -85,7 +95,7 @@ with open(sys.argv[2], 'w') as f:
         f.write('%08x\n' % int.from_bytes(b[i:i+4], 'little'))
 " "$bin" "$hex"
     log="$OUT/$d-$t.sim.log"
-    "$VVP" -n sim/tb_vajra_isa +IMEM="$hex" +MAXCYC=$MAXCYC +NOVCD > "$log" 2>&1
+    "$VVP" -n sim/tb_vajra_isa_$MARCH +IMEM="$hex" +MAXCYC=$MAXCYC +NOVCD > "$log" 2>&1
     th=$(sed -n 's/.*tohost write: 0x\([0-9a-fA-F]*\).*/\1/p' "$log" | head -1)
     if [ "$th" = "00000001" ] && ! grep -q '^ERROR' "$log"; then
       printf "  %-26s PASS\n" "$name"; pass=$((pass+1))
@@ -104,7 +114,7 @@ with open(sys.argv[2], 'w') as f:
   done
 done
 echo "================================================================"
-echo "ISA TOTAL: $pass passed, $fail failed, $skip skipped (of $((pass+fail+skip)))"
+echo "ISA TOTAL ($MARCH): $pass passed, $fail failed, $skip skipped (of $((pass+fail+skip)))"
 if [ "$fail" -ne 0 ]; then echo "ISA FAILED:$failed"; exit 1; fi
 [ "$pass" -gt 0 ] || { echo "ISA: no tests ran"; exit 1; }
 exit 0

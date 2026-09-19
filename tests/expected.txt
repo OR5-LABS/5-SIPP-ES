@@ -1,2 +1,4 @@
 build.sh 0 17 0
-run_isa.sh 1 80 2 # KNOWN: rv32uc/rvc fails - RV32C not implemented (fetch is 32-bit aligned; vajra_compress.sv not connected)
+run_isa.sh 0 81 0
+run_isa_rvc.sh 0 81 0
+run_rvc_directed.sh 0 3 0

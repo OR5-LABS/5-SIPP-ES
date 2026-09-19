@@ -172,9 +172,6 @@ NEORV32, Rocket, CVA6, BOOM, Hummingbird, SHAKTI, Snitch, Kronos, see
 
 ## Known limitations
 
-- Compressed instruction decoder (`vajra_compress.sv`) is wired into the
-  build but does not yet support 16-bit-aligned straddling across word
-  boundaries. Test programs are written in 32-bit instructions only.
 - MUL/DIV are single-cycle (combinational) in vajra_alu — see
   `vajra_alu.sv`. A multi-cycle iterative unit (the one trishul ships)
   is a drop-in replacement.

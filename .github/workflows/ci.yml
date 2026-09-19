@@ -28,14 +28,24 @@ jobs:
           echo "$HOME/rvtc" >> "$GITHUB_PATH"
 
       # run_tests.sh runs every script listed in tests/expected.txt:
-      # build.sh (SoC self-checking gate) and run_isa.sh (official riscv-tests
-      # rv32ui/um/ua/uc/mi/si on the Vajra SoC testbench).
+      # build.sh (SoC self-checking gate), run_isa.sh (official riscv-tests
+      # rv32ui/um/ua/uc/mi/si on the Vajra SoC testbench), run_isa_rvc.sh (the
+      # same suites rebuilt with -march=rv32imac, so compressed instructions
+      # are used throughout) and run_rvc_directed.sh (directed RV32C tests).
       - name: Run tests
         run: bash run_tests.sh
 
       - name: Show official riscv-tests results
         if: always()
         run: cat build/test-logs/run_isa.log || true
+
+      - name: Show riscv-tests results with -march=rv32imac
+        if: always()
+        run: cat build/test-logs/run_isa_rvc.log || true
+
+      - name: Show directed RV32C test results
+        if: always()
+        run: cat build/test-logs/run_rvc_directed.log || true
 
       - name: Upload logs
         if: always()
@@ -44,4 +54,4 @@ jobs:
           name: test-logs
           path: |
             build/test-logs/
-            build/isa/*.log
+            build/isa-*/*.log

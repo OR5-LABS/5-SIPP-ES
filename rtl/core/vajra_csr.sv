@@ -133,10 +133,9 @@ module vajra_csr
   localparam logic [31:0] SSTATUS_RMASK   = 32'h0008_0122;
   localparam logic [31:0] SSTATUS_WMASK   = 32'h0008_0122;
 
-  // MISA: RV32IMA + S + U = bit30(MXL=1), bit12(M), bit8(I), bit0(A), bit18(S), bit20(U).
-  // The C bit is clear: the fetch path is 32-bit only and vajra_compress.sv is
-  // not connected, so compressed instructions are not executed.
-  localparam logic [31:0] MISA_VAL  = 32'h4014_1101;
+  // MISA: RV32IMAC + S + U = bit30(MXL=1), bit20(U), bit18(S), bit12(M),
+  // bit8(I), bit2(C), bit0(A).  misa is read-only: C is always enabled.
+  localparam logic [31:0] MISA_VAL  = 32'h4014_1105;
 
   // --------------------------------------------------------------------------
   // CSR registers

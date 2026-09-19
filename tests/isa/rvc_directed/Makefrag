@@ -1,0 +1,10 @@
+#=======================================================================
+# Directed RV32C tests for Vajra (run by run_rvc_directed.sh through the
+# run_isa.sh runner and the riscv-tests "p" environment).
+#-----------------------------------------------------------------------
+
+rvc_directed_sc_tests = \
+	straddle \
+	cjump \
+	ctrap \
+

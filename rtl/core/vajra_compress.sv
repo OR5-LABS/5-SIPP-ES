@@ -1,5 +1,23 @@
 // ============================================================================
-// vajra_compress.sv — RV32C 16-bit → 32-bit instruction expander (combinational)
+// vajra_compress.sv -- RV32C 16-bit -> 32-bit instruction expander
+// (combinational).
+//
+// Implements every RV32C instruction of the ratified C extension for a core
+// without F/D:
+//   Q0: C.ADDI4SPN C.LW C.SW
+//   Q1: C.NOP/C.ADDI C.JAL C.LI C.ADDI16SP C.LUI C.SRLI C.SRAI C.ANDI
+//       C.SUB C.XOR C.OR C.AND C.J C.BEQZ C.BNEZ
+//   Q2: C.SLLI C.LWSP C.JR C.MV C.EBREAK C.JALR C.ADD C.SWSP
+// Reserved encodings, the all-zero instruction, RV64/RV128-only encodings,
+// the F/D load/store encodings (C.FLW/C.FSW/C.FLD/C.FSD and the SP forms --
+// Vajra has no F or D) and the shamt[5]=1 shifts (custom on RV32) raise
+// `illegal` and expand to 32'h0 (itself an illegal instruction).  HINT
+// encodings (e.g. C.ADDI with imm 0, C.LI/C.LUI/C.MV/C.ADD/C.SLLI with rd=x0,
+// shifts by 0) expand to the corresponding base instruction, which has no
+// architectural effect, as the spec requires.
+//
+// `is_compressed` is true when instr16[1:0] != 2'b11; the output is only
+// meaningful in that case.
 // ============================================================================
 
 `default_nettype none
@@ -8,187 +26,168 @@ module vajra_compress (
   input  logic [15:0] instr16,
   output logic [31:0] instr32,
   output logic        is_compressed,
-  output logic        decomp_illegal
+  output logic        illegal
 );
 
-  function automatic logic [4:0] rp (input logic [2:0] bits);
-    rp = {2'b01, bits};
+  localparam logic [6:0] OPC_LOAD   = 7'b000_0011;
+  localparam logic [6:0] OPC_OPIMM  = 7'b001_0011;
+  localparam logic [6:0] OPC_STORE  = 7'b010_0011;
+  localparam logic [6:0] OPC_OP     = 7'b011_0011;
+  localparam logic [6:0] OPC_LUI    = 7'b011_0111;
+  localparam logic [6:0] OPC_BRANCH = 7'b110_0011;
+  localparam logic [6:0] OPC_JALR   = 7'b110_0111;
+  localparam logic [6:0] OPC_JAL    = 7'b110_1111;
+  localparam logic [31:0] EBREAK    = 32'h0010_0073;
+
+  // ---- 32-bit instruction formats ------------------------------------------
+  function automatic logic [31:0] enc_i(input logic [11:0] imm, input logic [4:0] rs1,
+                                        input logic [2:0] f3, input logic [4:0] rd,
+                                        input logic [6:0] op);
+    enc_i = {imm, rs1, f3, rd, op};
   endfunction
 
-  logic [2:0] funct3;
-  logic [1:0] quadrant;
-  logic [4:0] rs2_full, rd_full, rs2_p, rd_p;
+  function automatic logic [31:0] enc_s(input logic [11:0] imm, input logic [4:0] rs2,
+                                        input logic [4:0] rs1, input logic [2:0] f3);
+    enc_s = {imm[11:5], rs2, rs1, f3, imm[4:0], OPC_STORE};
+  endfunction
 
-  assign funct3   = instr16[15:13];
-  assign quadrant = instr16[1:0];
-  assign rs2_full = instr16[6:2];
-  assign rd_full  = instr16[11:7];
-  assign rs2_p    = rp(instr16[4:2]);
-  assign rd_p     = rp(instr16[9:7]);
+  function automatic logic [31:0] enc_r(input logic [6:0] f7, input logic [4:0] rs2,
+                                        input logic [4:0] rs1, input logic [2:0] f3,
+                                        input logic [4:0] rd);
+    enc_r = {f7, rs2, rs1, f3, rd, OPC_OP};
+  endfunction
 
-  assign is_compressed = (instr16[1:0] != 2'b11);
+  function automatic logic [31:0] enc_b(input logic [12:1] imm, input logic [4:0] rs1,
+                                        input logic [2:0] f3);
+    enc_b = {imm[12], imm[10:5], 5'd0, rs1, f3, imm[4:1], imm[11], OPC_BRANCH};
+  endfunction
 
-  logic [9:0]  nzuimm;
-  logic [6:0]  lw_off;
-  logic [5:0]  nzimm6;
-  logic [11:1] j_off;
-  logic [9:0]  nzimm16;
-  logic [5:0]  lui_nzimm;
-  logic [8:1]  b_off;
-  logic [5:0]  shamt6;
-  logic [7:2]  lwsp_off;
-  logic [7:2]  swsp_off;
+  function automatic logic [31:0] enc_j(input logic [20:1] imm, input logic [4:0] rd);
+    enc_j = {imm[20], imm[10:1], imm[11], imm[19:12], rd, OPC_JAL};
+  endfunction
+
+  // ---- fields ----------------------------------------------------------------
+  logic [1:0]  op;
+  logic [2:0]  f3;
+  logic [4:0]  rd, rs2, rdp, rs2p;     // rd/rs1 full, rs2 full, rd'/rs1', rs2'/rd'
+  logic [11:0] imm6;                   // CI 6-bit signed immediate, sign-extended
+  logic [11:0] uimm_lw;                // C.LW/C.SW offset
+  logic [11:0] uimm_4spn;              // C.ADDI4SPN
+  logic [11:0] imm_16sp;               // C.ADDI16SP
+  logic [11:0] uimm_lwsp, uimm_swsp;
+  logic [20:1] off_j;                  // C.J/C.JAL offset (bit 0 is always 0)
+  logic [12:1] off_b;                  // C.BEQZ/C.BNEZ offset (bit 0 is always 0)
+  logic [19:0] imm_lui;
+
+  assign op    = instr16[1:0];
+  assign f3    = instr16[15:13];
+  assign rd    = instr16[11:7];
+  assign rs2   = instr16[6:2];
+  assign rdp   = {2'b01, instr16[9:7]};
+  assign rs2p  = {2'b01, instr16[4:2]};
+
+  assign imm6      = {{7{instr16[12]}}, instr16[6:2]};
+  assign uimm_lw   = {5'b0, instr16[5], instr16[12:10], instr16[6], 2'b00};
+  assign uimm_4spn = {2'b0, instr16[10:7], instr16[12:11], instr16[5], instr16[6], 2'b00};
+  assign imm_16sp  = {{3{instr16[12]}}, instr16[4:3], instr16[5], instr16[2], instr16[6], 4'b0000};
+  assign uimm_lwsp = {4'b0, instr16[3:2], instr16[12], instr16[6:4], 2'b00};
+  assign uimm_swsp = {4'b0, instr16[8:7], instr16[12:9], 2'b00};
+  assign off_j     = {{10{instr16[12]}}, instr16[8], instr16[10:9], instr16[6], instr16[7],
+                      instr16[2], instr16[11], instr16[5:3]};
+  assign off_b     = {{5{instr16[12]}}, instr16[6:5], instr16[2], instr16[11:10],
+                      instr16[4:3]};
+  assign imm_lui   = {{15{instr16[12]}}, instr16[6:2]};
+
+  assign is_compressed = (op != 2'b11);
 
   always_comb begin
-    instr32        = {16'b0, instr16};
-    decomp_illegal = 1'b0;
-    nzuimm    = 10'h0; lw_off    = 7'h0;  nzimm6    = 6'h0;
-    j_off     = 11'h0; nzimm16   = 10'h0; lui_nzimm = 6'h0;
-    b_off     = 8'h0;  shamt6    = 6'h0;  lwsp_off  = 6'h0;
-    swsp_off  = 6'h0;
-
-    if (is_compressed) begin
-      case (quadrant)
-
-        2'b00: begin
-          case (funct3)
-            3'b000: begin
-              nzuimm = {instr16[10:7], instr16[12:11], instr16[5], instr16[6], 2'b00};
-              if (nzuimm == 10'h0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-              else instr32 = {2'b00, nzuimm, 5'd2, 3'b000, rd_p, 7'b001_0011};
-            end
-            3'b010: begin
-              lw_off = {instr16[5], instr16[12:10], instr16[6], 2'b00};
-              instr32 = {5'b0, lw_off, rd_p, 3'b010, rs2_p, 7'b000_0011};
-            end
-            3'b110: begin
-              lw_off = {instr16[5], instr16[12:10], instr16[6], 2'b00};
-              instr32 = {5'b0, lw_off[6], lw_off[5], rs2_p, rd_p,
-                         3'b010, lw_off[4:0], 7'b010_0011};
-            end
-            default: begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-          endcase
+    instr32 = 32'h0;
+    illegal = 1'b0;
+    case (op)
+      // ---------------------------------------------------------------- Q0
+      2'b00: case (f3)
+        3'b000: begin                                   // C.ADDI4SPN
+          if (uimm_4spn == 12'h0) illegal = 1'b1;       // incl. all-zero instr
+          else instr32 = enc_i(uimm_4spn, 5'd2, 3'b000, rs2p, OPC_OPIMM);
         end
-
-        2'b01: begin
-          case (funct3)
-            3'b000: begin
-              nzimm6  = {instr16[12], instr16[6:2]};
-              instr32 = {{6{nzimm6[5]}}, nzimm6, rd_full, 3'b000, rd_full, 7'b001_0011};
-            end
-            3'b001: begin
-              j_off = {instr16[12], instr16[8], instr16[10:9], instr16[6],
-                       instr16[7],  instr16[2], instr16[11],   instr16[5:3]};
-              instr32 = {j_off[11], j_off[10:1], j_off[11], {8{j_off[11]}},
-                         5'd1, 7'b110_1111};
-            end
-            3'b010: begin
-              nzimm6  = {instr16[12], instr16[6:2]};
-              instr32 = {{6{nzimm6[5]}}, nzimm6, 5'd0, 3'b000, rd_full, 7'b001_0011};
-            end
-            3'b011: begin
-              if (rd_full == 5'd2) begin
-                nzimm16 = {instr16[12], instr16[4:3], instr16[5],
-                           instr16[2],  instr16[6],   4'b0000};
-                if (nzimm16 == 10'h0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-                else instr32 = {{2{nzimm16[9]}}, nzimm16, 5'd2, 3'b000, 5'd2, 7'b001_0011};
-              end else if (rd_full == 5'd0) begin
-                instr32 = 32'h0; decomp_illegal = 1'b1;
-              end else begin
-                lui_nzimm = {instr16[12], instr16[6:2]};
-                if (lui_nzimm == 6'h0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-                else instr32 = {{14{lui_nzimm[5]}}, lui_nzimm, rd_full, 7'b011_0111};
-              end
-            end
-            3'b100: begin
-              shamt6 = {instr16[12], instr16[6:2]};
-              case (instr16[11:10])
-                2'b00: begin
-                  if (shamt6[5]) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-                  else instr32 = {7'b000_0000, shamt6[4:0], rd_p, 3'b101, rd_p, 7'b001_0011};
-                end
-                2'b01: begin
-                  if (shamt6[5]) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-                  else instr32 = {7'b010_0000, shamt6[4:0], rd_p, 3'b101, rd_p, 7'b001_0011};
-                end
-                2'b10: instr32 = {{6{shamt6[5]}}, shamt6, rd_p, 3'b111, rd_p, 7'b001_0011};
-                2'b11: begin
-                  case ({instr16[12], instr16[6:5]})
-                    3'b000: instr32 = {7'b010_0000, rs2_p, rd_p, 3'b000, rd_p, 7'b011_0011};
-                    3'b001: instr32 = {7'b000_0000, rs2_p, rd_p, 3'b100, rd_p, 7'b011_0011};
-                    3'b010: instr32 = {7'b000_0000, rs2_p, rd_p, 3'b110, rd_p, 7'b011_0011};
-                    3'b011: instr32 = {7'b000_0000, rs2_p, rd_p, 3'b111, rd_p, 7'b011_0011};
-                    default: begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-                  endcase
-                end
-              endcase
-            end
-            3'b101: begin
-              j_off = {instr16[12], instr16[8], instr16[10:9], instr16[6],
-                       instr16[7],  instr16[2], instr16[11],   instr16[5:3]};
-              instr32 = {j_off[11], j_off[10:1], j_off[11], {8{j_off[11]}},
-                         5'd0, 7'b110_1111};
-            end
-            3'b110: begin
-              b_off = {instr16[12], instr16[6:5], instr16[2],
-                       instr16[11:10], instr16[4:3]};
-              instr32 = {b_off[8], b_off[7:6], 5'd0, rd_p,
-                         3'b000, b_off[4:1], b_off[8], 7'b110_0011};
-            end
-            3'b111: begin
-              b_off = {instr16[12], instr16[6:5], instr16[2],
-                       instr16[11:10], instr16[4:3]};
-              instr32 = {b_off[8], b_off[7:6], 5'd0, rd_p,
-                         3'b001, b_off[4:1], b_off[8], 7'b110_0011};
-            end
-            default: begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-          endcase
-        end
-
-        2'b10: begin
-          case (funct3)
-            3'b000: begin
-              shamt6 = {instr16[12], instr16[6:2]};
-              if (shamt6[5] || (shamt6 == 6'h0)) begin
-                instr32 = 32'h0; decomp_illegal = 1'b1;
-              end else instr32 = {7'b000_0000, shamt6[4:0], rd_full, 3'b001, rd_full, 7'b001_0011};
-            end
-            3'b010: begin
-              lwsp_off = {instr16[3:2], instr16[12], instr16[6:4]};
-              if (rd_full == 5'd0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-              else instr32 = {4'b0, lwsp_off, 5'd2, 3'b010, rd_full, 7'b000_0011};
-            end
-            3'b100: begin
-              if (!instr16[12]) begin
-                if (rs2_full == 5'd0) begin
-                  if (rd_full == 5'd0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-                  else instr32 = {12'h0, rd_full, 3'b000, 5'd0, 7'b110_0111};
-                end else begin
-                  instr32 = {7'b000_0000, rs2_full, 5'd0, 3'b000, rd_full, 7'b011_0011};
-                end
-              end else begin
-                if (rs2_full == 5'd0) begin
-                  if (rd_full == 5'd0) instr32 = 32'h0010_0073; // C.EBREAK
-                  else                 instr32 = {12'h0, rd_full, 3'b000, 5'd1, 7'b110_0111};
-                end else begin
-                  instr32 = {7'b000_0000, rs2_full, rd_full, 3'b000, rd_full, 7'b011_0011};
-                end
-              end
-            end
-            3'b110: begin
-              swsp_off = {instr16[8:7], instr16[12:9]};
-              instr32 = {4'b0, swsp_off[7:6], swsp_off[5], rs2_full,
-                         5'd2, 3'b010, swsp_off[4:2], 2'b00, 7'b010_0011};
-            end
-            default: begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-          endcase
-        end
-
-        default: begin
-          instr32 = {16'b0, instr16}; decomp_illegal = 1'b0;
-        end
+        3'b010: instr32 = enc_i(uimm_lw, rdp, 3'b010, rs2p, OPC_LOAD);   // C.LW
+        3'b110: instr32 = enc_s(uimm_lw, rs2p, rdp, 3'b010);             // C.SW
+        default: illegal = 1'b1;   // C.FLD C.FLW C.FSD C.FSW, reserved
       endcase
-    end
+
+      // ---------------------------------------------------------------- Q1
+      2'b01: case (f3)
+        3'b000: instr32 = enc_i(imm6, rd, 3'b000, rd, OPC_OPIMM);        // C.ADDI / C.NOP
+        3'b001: instr32 = enc_j(off_j, 5'd1);                            // C.JAL
+        3'b010: instr32 = enc_i(imm6, 5'd0, 3'b000, rd, OPC_OPIMM);      // C.LI
+        3'b011: begin
+          if (rd == 5'd2) begin                                          // C.ADDI16SP
+            if (imm_16sp == 12'h0) illegal = 1'b1;
+            else instr32 = enc_i(imm_16sp, 5'd2, 3'b000, 5'd2, OPC_OPIMM);
+          end else begin                                                 // C.LUI
+            if (imm_lui == 20'h0) illegal = 1'b1;
+            else instr32 = {imm_lui, rd, OPC_LUI};
+          end
+        end
+        3'b100: case (instr16[11:10])
+          2'b00: begin                                                   // C.SRLI
+            if (instr16[12]) illegal = 1'b1;
+            else instr32 = enc_i({7'b000_0000, instr16[6:2]}, rdp, 3'b101, rdp, OPC_OPIMM);
+          end
+          2'b01: begin                                                   // C.SRAI
+            if (instr16[12]) illegal = 1'b1;
+            else instr32 = enc_i({7'b010_0000, instr16[6:2]}, rdp, 3'b101, rdp, OPC_OPIMM);
+          end
+          2'b10: instr32 = enc_i(imm6, rdp, 3'b111, rdp, OPC_OPIMM);     // C.ANDI
+          default: begin
+            if (instr16[12]) illegal = 1'b1;           // C.SUBW/C.ADDW (RV64), reserved
+            else case (instr16[6:5])
+              2'b00: instr32 = enc_r(7'b010_0000, rs2p, rdp, 3'b000, rdp); // C.SUB
+              2'b01: instr32 = enc_r(7'b000_0000, rs2p, rdp, 3'b100, rdp); // C.XOR
+              2'b10: instr32 = enc_r(7'b000_0000, rs2p, rdp, 3'b110, rdp); // C.OR
+              default: instr32 = enc_r(7'b000_0000, rs2p, rdp, 3'b111, rdp); // C.AND
+            endcase
+          end
+        endcase
+        3'b101: instr32 = enc_j(off_j, 5'd0);                            // C.J
+        3'b110: instr32 = enc_b(off_b, rdp, 3'b000);                     // C.BEQZ
+        default: instr32 = enc_b(off_b, rdp, 3'b001);                    // C.BNEZ
+      endcase
+
+      // ---------------------------------------------------------------- Q2
+      2'b10: case (f3)
+        3'b000: begin                                                    // C.SLLI
+          if (instr16[12]) illegal = 1'b1;
+          else instr32 = enc_i({7'b000_0000, instr16[6:2]}, rd, 3'b001, rd, OPC_OPIMM);
+        end
+        3'b010: begin                                                    // C.LWSP
+          if (rd == 5'd0) illegal = 1'b1;
+          else instr32 = enc_i(uimm_lwsp, 5'd2, 3'b010, rd, OPC_LOAD);
+        end
+        3'b100: begin
+          if (!instr16[12]) begin
+            if (rs2 == 5'd0) begin                                       // C.JR
+              if (rd == 5'd0) illegal = 1'b1;
+              else instr32 = enc_i(12'h0, rd, 3'b000, 5'd0, OPC_JALR);
+            end else
+              instr32 = enc_r(7'b000_0000, rs2, 5'd0, 3'b000, rd);       // C.MV
+          end else begin
+            if (rs2 == 5'd0) begin
+              if (rd == 5'd0) instr32 = EBREAK;                          // C.EBREAK
+              else instr32 = enc_i(12'h0, rd, 3'b000, 5'd1, OPC_JALR);   // C.JALR
+            end else
+              instr32 = enc_r(7'b000_0000, rs2, rd, 3'b000, rd);         // C.ADD
+          end
+        end
+        3'b110: instr32 = enc_s(uimm_swsp, rs2, 5'd2, 3'b010);           // C.SWSP
+        default: illegal = 1'b1;   // C.FLDSP C.FLWSP C.FSDSP C.FSWSP
+      endcase
+
+      default: begin              // not compressed: pass through
+        instr32 = 32'h0;
+        illegal = 1'b0;
+      end
+    endcase
   end
 
 endmodule
