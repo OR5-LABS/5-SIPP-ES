@@ -58,10 +58,12 @@ module tb_vajra;
     .serial_rx(serial_rx)
   );
 
-  // VCD dump
+  // VCD dump (skip with +NOVCD, e.g. for the riscv-tests runner)
   initial begin
-    $dumpfile("tb_vajra.vcd");
-    $dumpvars(0, tb_vajra);
+    if (!$test$plusargs("NOVCD")) begin
+      $dumpfile("tb_vajra.vcd");
+      $dumpvars(0, tb_vajra);
+    end
   end
 
   // Load IMEM
@@ -89,11 +91,14 @@ module tb_vajra;
   initial trace_on = $value$plusargs("TRACE=%d", trace_on);
 
   // Main run loop — watch tohost / halted / timeout
+  // Cycle budget: 50_000 by default, override with +MAXCYC=<n>.
   int cycle_count;
+  int max_cycles;
   initial begin
     cycle_count = 0;
+    if (!$value$plusargs("MAXCYC=%d", max_cycles)) max_cycles = 50_000;
     @(negedge rst);
-    while (cycle_count < 50_000) begin
+    while (cycle_count < max_cycles) begin
       @(posedge clk);
       cycle_count = cycle_count + 1;
       if (trace_on && cycle_count < 200) begin

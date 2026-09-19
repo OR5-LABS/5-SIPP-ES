@@ -42,8 +42,13 @@ $srcs = @(
     "rtl\soc\vajra_uart.sv",
     "rtl\soc\vajra_clint.sv",
     "rtl\soc\vajra_plic.sv",
+    "rtl\soc\vajra_clic.sv",
     "rtl\soc\vajra_keccak.sv",
     "rtl\soc\vajra_trng.sv",
+    "rtl\soc\vajra_gpio.sv",
+    "rtl\soc\vajra_pwm.sv",
+    "rtl\soc\vajra_wdt.sv",
+    "rtl\soc\vajra_spi.sv",
     "rtl\soc\vajra_soc.sv",
     "rtl\core\vajra_assertions.sv",
     "tb\tb_vajra.sv"
@@ -57,4 +62,13 @@ Write-Host "Running simulation..."
 $plusargs = @("+IMEM=programs\build\smoke.hex")
 if ($Action -eq "trace") { $plusargs += "+TRACE=1" }
 
-& $VVP sim\tb_vajra @plusargs
+$log = & $VVP sim\tb_vajra @plusargs 2>&1 | ForEach-Object { "$_" }
+$log | Write-Host
+# The testbench ends with $finish (exit 0) whatever the verdict, so check the
+# log: require the PASS line and no assertion error ("ERROR:" from $error).
+if (-not ($log -match '^\[TB\] PASS') -or ($log -match '^ERROR')) {
+    Write-Host "SMOKE: FAIL"
+    exit 1
+}
+Write-Host "SMOKE: PASS"
+exit 0

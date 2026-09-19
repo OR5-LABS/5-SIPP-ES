@@ -29,8 +29,9 @@
 # value 1 = internal PASS, value 2 = internal FAIL.  For the two negative
 # controls the *gated* outcome (value 2) is the expected/correct result — it
 # proves the interrupt enable really gates the trap — so this script inverts
-# the check for those cases.  Any deviation from the expected sentinel fails
-# the whole gate (exit 1).
+# the check for those cases.  Any deviation from the expected sentinel, a
+# missing handshake (timeout/halt) or an assertion error fails the whole gate
+# (exit 1).
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -77,6 +78,14 @@ run_test() {
   got="$(printf '%s\n' "$log" | sed -n 's/.*tohost write: 0x\([0-9a-fA-F]*\).*/\1/p' | head -1)"
   if [[ -z "$got" ]]; then
     echo "[GATE] $label : FAIL (no tohost handshake — timeout/halt)"
+    FAILS=$((FAILS+1)); return
+  fi
+  # A protocol assertion (rtl/core/vajra_assertions.sv, $error -> "ERROR:")
+  # fails the test even when the tohost sentinel is right.
+  local err
+  err="$(printf '%s\n' "$log" | grep -m1 '^ERROR' || true)"
+  if [[ -n "$err" ]]; then
+    echo "[GATE] $label : FAIL (assertion: $err)"
     FAILS=$((FAILS+1)); return
   fi
   # normalise to decimal for compare

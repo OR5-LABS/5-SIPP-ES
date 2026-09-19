@@ -47,8 +47,14 @@ module vajra_bram #(
     if (b_re) b_rdata <= mem[b_word_addr];
   end
 
+  // One-cycle access latency: a request is acknowledged in the cycle after
+  // it is first presented.  The "& ~b_valid" makes each acknowledge belong to
+  // exactly one request; without it, a request that directly followed another
+  // (store then load in back-to-back MEM cycles) saw the previous access's
+  // valid and completed immediately with stale b_rdata.
   always_ff @(posedge clk) begin
-    b_valid <= b_re | b_we;
+    if (rst) b_valid <= 1'b0;
+    else     b_valid <= (b_re | b_we) & ~b_valid;
   end
 
 endmodule

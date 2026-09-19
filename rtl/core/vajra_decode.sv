@@ -1,7 +1,8 @@
 // ============================================================================
-// vajra_decode.sv — Combinational instruction decoder for RV32IMAC
+// vajra_decode.sv — Combinational instruction decoder for RV32IMA
 // Covers: RV32I, RV32M, RV32A, FENCE (NOP), SYSTEM (CSR/ECALL/EBREAK/MRET/SRET/WFI)
-// Compressed (RV32C) instructions are expanded to 32-bit upstream.
+// RV32C: vajra_compress.sv exists but is not connected to the fetch path, so
+// compressed instructions are not executed (misa.C = 0).
 // ============================================================================
 
 `default_nettype none
@@ -264,6 +265,7 @@ module vajra_decode
         if (funct3 == 3'b010) begin
           ctrl.is_amo    = 1'b1;
           ctrl.alu_op    = ALU_ADD;
+          ctrl.use_imm   = 1'b1;       // address = rs1 + 0 (imm stays 0)
           ctrl.mem_width = MW_WORD;
           case (amo_op)
             5'b00010: begin // LR.W
@@ -272,16 +274,18 @@ module vajra_decode
               ctrl.reg_write = 1'b1;
               ctrl.wb_sel    = WB_MEM;
             end
-            5'b00011: begin // SC.W
-              ctrl.mem_read  = 1'b1;
+            5'b00011: begin // SC.W: conditional store; rd (0/1) produced in MEM
               ctrl.mem_write = 1'b1;
+              ctrl.is_load   = 1'b1;   // result comes from MEM -> load-use stall
               ctrl.reg_write = 1'b1;
-              ctrl.wb_sel    = WB_ALU;
+              ctrl.wb_sel    = WB_MEM;
             end
             5'b00001, 5'b00000, 5'b00100, 5'b01100, 5'b01000,
             5'b10000, 5'b10100, 5'b11000, 5'b11100: begin
+              // AMO read-modify-write, sequenced in the MEM stage
               ctrl.mem_read  = 1'b1;
               ctrl.mem_write = 1'b1;
+              ctrl.is_load   = 1'b1;   // rd = old memory value -> load-use stall
               ctrl.reg_write = 1'b1;
               ctrl.wb_sel    = WB_MEM;
             end
