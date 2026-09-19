@@ -1,8 +1,8 @@
 // ============================================================================
-// vajra_decode.sv — Combinational instruction decoder for RV32IMA
+// vajra_decode.sv — Combinational instruction decoder for RV32IMAC
 // Covers: RV32I, RV32M, RV32A, FENCE (NOP), SYSTEM (CSR/ECALL/EBREAK/MRET/SRET/WFI)
-// RV32C: vajra_compress.sv exists but is not connected to the fetch path, so
-// compressed instructions are not executed (misa.C = 0).
+// 16-bit (RV32C) instructions are expanded to their 32-bit form in the IF
+// stage (vajra_compress.sv) before they reach this decoder.
 // ============================================================================
 
 `default_nettype none

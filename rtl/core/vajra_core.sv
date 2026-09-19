@@ -1,6 +1,8 @@
 // ============================================================================
-// vajra_core.sv — Vajra RV32IMA 5-stage in-order pipeline (IF→ID→EX→MEM→WB)
-// (RV32C is not implemented: fetch is 32-bit aligned, misa.C = 0)
+// vajra_core.sv — Vajra RV32IMAC 5-stage in-order pipeline (IF→ID→EX→MEM→WB)
+// RV32C: halfword-granular PC, 16-bit instructions expanded in IF
+// (vajra_compress), 32-bit instructions that straddle a word boundary are
+// assembled from a one-halfword fetch buffer (see the IF stage).
 // Adds, relative to a basic M-mode core:
 //   - S+U privilege modes with mstatus.MPP / SPP
 //   - Trap delegation (medeleg / mideleg)
@@ -57,6 +59,75 @@ module vajra_core
   logic        clic_vfetch_active;
   assign full_stall = mem_stall || wfi_stall || clic_vfetch_active;
 
+  // -------------------------------------------------------------------------
+  // Fetch.  The instruction port reads one aligned 32-bit word per cycle
+  // (combinational, 0-cycle).  pc_if is halfword aligned (IALIGN=16):
+  //   pc[1]=0 : the word at pc holds a whole 16-bit instruction (low half)
+  //             or a whole 32-bit instruction.
+  //   pc[1]=1 : the instruction starts in the upper half of the word at pc-2.
+  //             A 16-bit one is complete; a 32-bit one straddles into the
+  //             next word.
+  // The fetch buffer (fb_*) keeps the upper halfword of the last word read,
+  // tagged with its address.  When pc[1]=1 and the buffer holds that
+  // halfword, the port reads the NEXT word instead, so a straddling 32-bit
+  // instruction is {next[15:0], fb} and is fetched in one cycle; its own
+  // upper half is buffered for the instruction after it.  Straight-line code
+  // therefore never loses a cycle.  Only after a redirect (which empties
+  // the buffer) onto a straddling 32-bit instruction does fetch spend one
+  // extra cycle: it buffers the low half and inserts a bubble into IF/ID.
+  // -------------------------------------------------------------------------
+  logic [15:0] fb_data;
+  logic [31:0] fb_pc;
+  logic        fb_valid;
+  logic        fb_hit;          // fb holds the halfword at pc_if
+  logic [15:0] if_lo;           // first halfword of the instruction at pc_if
+  logic        if_ok;           // a complete instruction is available
+  logic        if_rvc;          // it is a 16-bit instruction
+  logic [31:0] if_raw;          // its bits (16-bit: zero-extended)
+  logic [31:0] if_instr;        // its 32-bit (expanded) form
+  logic        if_c_illegal;    // illegal / reserved 16-bit encoding
+  logic [31:0] if_c_instr32;
+  logic        if_advance;      // IF/ID takes the fetch result this cycle
+
+  assign fb_hit    = fb_valid && pc_if[1] && (fb_pc == pc_if);
+  assign imem_addr = {pc_if[31:2], 2'b00} + (fb_hit ? 32'd4 : 32'd0);
+  assign if_lo     = fb_hit   ? fb_data
+                   : pc_if[1] ? imem_rdata[31:16] : imem_rdata[15:0];
+  // Written as an if (not a compare feeding the PC adder) so that, in
+  // simulation, fetching uninitialized (X) memory past the end of a program
+  // still advances pc_if by a defined amount, as the 32-bit-only fetch did.
+  always_comb begin
+    if_rvc = 1'b1;
+    if (if_lo[1:0] == 2'b11) if_rvc = 1'b0;
+  end
+
+  always_comb begin
+    if (if_rvc) begin
+      if_ok  = 1'b1;
+      if_raw = {16'h0, if_lo};
+    end else if (!pc_if[1]) begin
+      if_ok  = 1'b1;
+      if_raw = imem_rdata;
+    end else if (fb_hit) begin
+      if_ok  = 1'b1;
+      if_raw = {imem_rdata[15:0], fb_data};
+    end else begin
+      if_ok  = 1'b0;             // upper half not yet available
+      if_raw = {imem_rdata[15:0], if_lo};
+    end
+  end
+
+  vajra_compress u_rvc (
+    .instr16       (if_lo),
+    .instr32       (if_c_instr32),
+    .is_compressed (/* same as if_rvc */),
+    .illegal       (if_c_illegal)
+  );
+
+  // An illegal 16-bit encoding expands to 32'h0, which the decoder rejects
+  // as illegal; mtval then reports the original 16 bits (if_raw).
+  assign if_instr = if_rvc ? (if_c_illegal ? 32'h0 : if_c_instr32) : if_raw;
+
   always_comb begin
     // The CLIC vector-fetch commit redirects PC to the fetched handler even
     // though full_stall is still asserted this cycle (vfetch drops next cycle).
@@ -64,6 +135,8 @@ module vajra_core
     else if (full_stall)   pc_if_next = pc_if;
     else if (ex_redirect)  pc_if_next = ex_target;
     else if (stall_if)     pc_if_next = pc_if;
+    else if (!if_ok)       pc_if_next = pc_if;
+    else if (if_rvc)       pc_if_next = pc_if + 32'd2;
     else                   pc_if_next = pc_if + 32'd4;
   end
 
@@ -72,33 +145,59 @@ module vajra_core
     else     pc_if <= pc_if_next;
   end
 
-  assign imem_addr = pc_if;
-
   // =========================================================================
-  // IF/ID register — imem is combinational (0-cycle read), so the instruction
-  // arriving on imem_rdata corresponds to the current pc_if.
+  // IF/ID register — imem is combinational (0-cycle read), so the word
+  // arriving on imem_rdata corresponds to the current imem_addr.
   // =========================================================================
   logic [31:0] ifid_pc;
   logic        ifid_valid;
-  logic [31:0] ifid_instr;
+  logic [31:0] ifid_instr;      // 32-bit form (16-bit instructions expanded)
+  logic [31:0] ifid_raw;        // original bits (mtval on illegal instruction)
+  logic        ifid_rvc;        // 16-bit instruction (length 2)
   localparam logic [31:0] NOP_INSTR = 32'h0000_0013;
 
   logic flush_ifid;
   assign flush_ifid = (ex_redirect && !full_stall) || clic_accept || clic_trap_commit;
+  assign if_advance = !full_stall && !flush_ifid && !stall_if;
 
   always_ff @(posedge clk) begin
     if (rst) begin
       ifid_pc <= 32'h0; ifid_valid <= 1'b0; ifid_instr <= NOP_INSTR;
+      ifid_raw <= NOP_INSTR; ifid_rvc <= 1'b0;
     end else if (full_stall) begin
       // hold
     end else if (flush_ifid) begin
       ifid_pc <= 32'h0; ifid_valid <= 1'b0; ifid_instr <= NOP_INSTR;
+      ifid_raw <= NOP_INSTR; ifid_rvc <= 1'b0;
     end else if (stall_if) begin
       // hold (load-use bubble flushes ID/EX externally)
+    end else if (!if_ok) begin
+      // straddling instruction: first half buffered this cycle, send a bubble
+      ifid_pc <= 32'h0; ifid_valid <= 1'b0; ifid_instr <= NOP_INSTR;
+      ifid_raw <= NOP_INSTR; ifid_rvc <= 1'b0;
     end else begin
       ifid_pc    <= pc_if;
       ifid_valid <= 1'b1;
-      ifid_instr <= imem_rdata;
+      ifid_instr <= if_instr;
+      ifid_raw   <= if_raw;
+      ifid_rvc   <= if_rvc;
+    end
+  end
+
+  // Fetch buffer: whenever fetch advances, keep the upper half of the word
+  // just read; a redirect empties it (reaching code rewritten after FENCE.I
+  // always involves a jump, branch or trap, so it never sees a stale half).
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      fb_valid <= 1'b0; fb_pc <= 32'h0; fb_data <= 16'h0;
+    end else if (full_stall) begin
+      // hold
+    end else if (flush_ifid) begin
+      fb_valid <= 1'b0;
+    end else if (if_advance) begin
+      fb_valid <= 1'b1;
+      fb_pc    <= imem_addr + 32'd2;
+      fb_data  <= imem_rdata[31:16];
     end
   end
 
@@ -142,6 +241,8 @@ module vajra_core
   // =========================================================================
   logic [31:0] idex_pc;
   logic [31:0] idex_instr;
+  logic [31:0] idex_raw;
+  logic        idex_rvc;
   logic [31:0] idex_rs1_data, idex_rs2_data;
   logic [4:0]  idex_rs1, idex_rs2, idex_rd;
   logic [31:0] idex_imm;
@@ -159,6 +260,7 @@ module vajra_core
   always_ff @(posedge clk) begin
     if (rst || flush_idex) begin
       idex_pc <= 32'h0; idex_instr <= NOP_INSTR;
+      idex_raw <= NOP_INSTR; idex_rvc <= 1'b0;
       idex_rs1_data <= 32'h0; idex_rs2_data <= 32'h0;
       idex_rs1 <= 5'h0; idex_rs2 <= 5'h0; idex_rd <= 5'h0;
       idex_imm <= 32'h0; idex_ctrl <= '0;
@@ -168,6 +270,8 @@ module vajra_core
     end else begin
       idex_pc       <= ifid_pc;
       idex_instr    <= ifid_instr;
+      idex_raw      <= ifid_raw;
+      idex_rvc      <= ifid_rvc;
       idex_rs1_data <= id_rs1_data;
       idex_rs2_data <= id_rs2_data;
       idex_rs1      <= id_rs1;
@@ -251,7 +355,7 @@ module vajra_core
   assign jalr_target     = {jalr_target_pre[31:1], 1'b0};
 
   logic [31:0] ex_pc4;
-  assign ex_pc4 = idex_pc + 32'd4;
+  assign ex_pc4 = idex_pc + (idex_rvc ? 32'd2 : 32'd4);   // link = pc + length
 
   // Branch target is PC+imm.  We cannot reuse alu_result because the ALU is
   // wired to compute the comparison (e.g. SUB) using rs1/rs2 as operands.
@@ -317,9 +421,9 @@ module vajra_core
                                 || (csr_tsr && is_sret)))
    || ((csr_priv != PRIV_M) && csr_tw && is_wfi);
 
-  // Instruction-address-misaligned: the fetch path is 32-bit only (IALIGN=32,
-  // RV32C is not implemented), so a taken jump/branch to a target with bit 1
-  // set must trap instead of silently fetching the enclosing aligned word.
+  // Instruction-address-misaligned: with C, IALIGN=16, so only a target with
+  // bit 0 set is misaligned.  Branch/JAL offsets are even and JALR clears
+  // bit 0, so this cannot fire; it is kept as a guard.
   logic        jump_taken, jump_misaligned;
   logic [31:0] jump_target;
   always_comb begin
@@ -327,7 +431,7 @@ module vajra_core
                                  (idex_ctrl.is_branch && branch_taken));
     jump_target = idex_ctrl.is_jalr ? jalr_target :
                   idex_ctrl.is_jal  ? alu_result  : branch_target;
-    jump_misaligned = jump_taken && jump_target[1];
+    jump_misaligned = jump_taken && jump_target[0];
   end
 
   // EX-stage trap detection
@@ -360,7 +464,7 @@ module vajra_core
                                 || tvm_tsr_tw_fault)) begin
       ex_trap_en    = 1'b1;
       ex_trap_cause = CAUSE_ILLEGAL;
-      ex_trap_tval  = idex_instr;
+      ex_trap_tval  = idex_raw;     // faulting bits (16-bit: zero-extended)
     end
   end
 
