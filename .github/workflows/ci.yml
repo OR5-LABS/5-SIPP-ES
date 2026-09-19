@@ -27,12 +27,21 @@ jobs:
           echo "RISCV_TC=$HOME/rvtc" >> "$GITHUB_ENV"
           echo "$HOME/rvtc" >> "$GITHUB_PATH"
 
+      # run_tests.sh runs every script listed in tests/expected.txt:
+      # build.sh (SoC self-checking gate) and run_isa.sh (official riscv-tests
+      # rv32ui/um/ua/uc/mi/si on the Vajra SoC testbench).
       - name: Run tests
         run: bash run_tests.sh
+
+      - name: Show official riscv-tests results
+        if: always()
+        run: cat build/test-logs/run_isa.log || true
 
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
-          path: build/test-logs/
+          path: |
+            build/test-logs/
+            build/isa/*.log

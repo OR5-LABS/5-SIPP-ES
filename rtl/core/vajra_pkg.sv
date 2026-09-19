@@ -1,6 +1,6 @@
 // ============================================================================
-// vajra_pkg.sv — Shared types and constants for the Vajra RV32IMAC core
-// ISA   : RV32IMAC
+// vajra_pkg.sv — Shared types and constants for the Vajra RV32IMA core
+// ISA   : RV32IMA (RV32C not implemented)
 // Privi : M + S + U
 // Extras: PMP (8 entries), trap delegation, HPM counters
 // ============================================================================

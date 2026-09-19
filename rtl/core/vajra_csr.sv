@@ -46,6 +46,8 @@ module vajra_csr
   input  logic        seip,             // external S-mode (PLIC routed to S)
   output logic        int_pending,
   output logic [31:0] int_cause,
+  output logic        wfi_wake,         // some interrupt is pending AND enabled in mie
+  output logic        tvm_out, tsr_out, tw_out,   // mstatus.TVM / TSR / TW
 
   // ----- CLIC (Core-Local Interrupt Controller) interface -----
   input  logic        clic_irq,         // CLIC offers a (level-gated) interrupt
@@ -59,12 +61,15 @@ module vajra_csr
   input  logic [3:0]  clic_trap_id,
   input  logic [7:0]  clic_trap_level,
 
-  // Counters
+  // Counters: +1 when an instruction leaves EX without a trap, -1 when a
+  // counted instruction then takes a MEM-stage (load/store) exception.
   input  logic        instret_inc,
+  input  logic        instret_dec,
 
   // PMP outputs to PMP unit
-  output logic [7:0]  pmpcfg_out  [0:PMP_N-1],
-  output logic [31:0] pmpaddr_out [0:PMP_N-1],
+  // (packed: Icarus 12 does not propagate unpacked-array output ports)
+  output logic [PMP_N-1:0][7:0]  pmpcfg_out,
+  output logic [PMP_N-1:0][31:0] pmpaddr_out,
 
   // Privilege
   output priv_t       priv_out
@@ -121,14 +126,17 @@ module vajra_csr
   //   bit  7 MPIE
   //   bit  8 SPP   (1 bit)
   //   bit [12:11] MPP
-  //   bits 18,19 (SUM, MXR) — ignored (no MMU) but writable
-  localparam logic [31:0] MSTATUS_WMASK   = 32'h0008_19AA;
+  //   bit 19 MXR   — ignored (no MMU) but writable; SUM is read-only 0
+  //   bit 20 TVM, bit 21 TW, bit 22 TSR (enforced in vajra_core)
+  localparam logic [31:0] MSTATUS_WMASK   = 32'h0078_19AA;
   // sstatus view bits
   localparam logic [31:0] SSTATUS_RMASK   = 32'h0008_0122;
   localparam logic [31:0] SSTATUS_WMASK   = 32'h0008_0122;
 
-  // MISA: RV32IMAC + S + U = bit30(MXL=1), bit12(M), bit8(I), bit2(C), bit0(A), bit18(S), bit20(U)
-  localparam logic [31:0] MISA_VAL  = 32'h4014_1105;
+  // MISA: RV32IMA + S + U = bit30(MXL=1), bit12(M), bit8(I), bit0(A), bit18(S), bit20(U).
+  // The C bit is clear: the fetch path is 32-bit only and vajra_compress.sv is
+  // not connected, so compressed instructions are not executed.
+  localparam logic [31:0] MISA_VAL  = 32'h4014_1101;
 
   // --------------------------------------------------------------------------
   // CSR registers
@@ -179,15 +187,14 @@ module vajra_csr
   // mip wire from input signals
   //   bit  1 SSIP, 3 MSIP, 5 STIP, 7 MTIP, 9 SEIP, 11 MEIP
   // --------------------------------------------------------------------------
+  //   SSIP (bit 1) and STIP (bit 5) are software-writable: M-mode through mip,
+  //   S-mode SSIP through sip when delegated.  (Previously they were hard-wired
+  //   to 0, so a supervisor software interrupt could never be raised.)
   logic [31:0] mip_comb;
-  always_comb mip_comb = {20'b0, meip, 1'b0, seip, 1'b0,
-                          mtip, 1'b0, 1'b0,  1'b0,
-                          msip, 3'b0};
-  // Layout (bit positions, LSB first):
-  //   [3]=msip, [7]=mtip, [11]=meip, [9]=seip, [5]=0 (no stimer here), [1]=0 (no ssoft)
-  // Recompute explicitly to be safe:
+  logic [31:0] mip_sw_r;
+  localparam logic [31:0] MIP_SW_MASK = 32'h0000_0022;
   always_comb begin
-    mip_comb = 32'h0;
+    mip_comb = mip_sw_r & MIP_SW_MASK;
     mip_comb[3]  = msip;
     mip_comb[7]  = mtip;
     mip_comb[9]  = seip;
@@ -353,18 +360,30 @@ module vajra_csr
   always_comb begin
     int_pending = 1'b0;
     int_cause   = 32'h0;
+    // Standard priority MEI > MSI > MTI > SEI > SSI > STI within each level
+    // (an M-level SSIP/STIP/SEIP used to set int_pending with cause 0).
     if (m_globally_enabled && (|m_active)) begin
       int_pending = 1'b1;
       if      (m_active[11]) int_cause = CAUSE_INT_MEXT;
       else if (m_active[3])  int_cause = CAUSE_INT_MSW;
       else if (m_active[7])  int_cause = CAUSE_INT_MTIMER;
+      else if (m_active[9])  int_cause = CAUSE_INT_SEXT;
+      else if (m_active[1])  int_cause = CAUSE_INT_SSW;
+      else                   int_cause = CAUSE_INT_STIMER;
     end else if (s_globally_enabled && (|s_active)) begin
       int_pending = 1'b1;
       if      (s_active[9])  int_cause = CAUSE_INT_SEXT;
       else if (s_active[1])  int_cause = CAUSE_INT_SSW;
-      else if (s_active[5])  int_cause = CAUSE_INT_STIMER;
+      else                   int_cause = CAUSE_INT_STIMER;
     end
   end
+
+  // WFI resumes when any interrupt is pending and enabled in mie, regardless
+  // of the global xIE bits or delegation (privileged spec, WFI).
+  assign wfi_wake = |(mip_comb & mie_r);
+  assign tvm_out  = mstatus_r[20];
+  assign tsr_out  = mstatus_r[22];
+  assign tw_out   = mstatus_r[21];
 
   assign priv_out = priv_r;
   assign mtvt_out = {mtvt_r[31:6], 6'b000000};   // 64-byte aligned base
@@ -391,6 +410,7 @@ module vajra_csr
       medeleg_r   <= 32'h0;
       mideleg_r   <= 32'h0;
       mie_r       <= 32'h0;
+      mip_sw_r    <= 32'h0;
       mtvec_r     <= 32'h0;
       mtvt_r      <= 32'h0;
       mil_r       <= 8'h0;
@@ -418,12 +438,21 @@ module vajra_csr
       end
     end else begin
       mcycle_r <= mcycle_r + 64'h1;
-      if (instret_inc) begin
+      // An explicit write of minstret/minstreth suppresses the increment of
+      // the writing instruction (the write below takes effect instead).
+      if (instret_inc && !(csr_we && (csr_addr == ADDR_MINSTRET ||
+                                      csr_addr == ADDR_MINSTRETH))) begin
         minstret_r <= minstret_r + 64'h1;
         mhpm3_r    <= mhpm3_r    + 64'h1;
         mhpm4_r    <= mhpm4_r    + 64'h1;
         mhpm5_r    <= mhpm5_r    + 64'h1;
         mhpm6_r    <= mhpm6_r    + 64'h1;
+      end else if (instret_dec) begin
+        minstret_r <= minstret_r - 64'h1;
+        mhpm3_r    <= mhpm3_r    - 64'h1;
+        mhpm4_r    <= mhpm4_r    - 64'h1;
+        mhpm5_r    <= mhpm5_r    - 64'h1;
+        mhpm6_r    <= mhpm6_r    - 64'h1;
       end
 
       // ---- CLIC interrupt accept (hardware-vectored, level-preemptive) ----
@@ -505,6 +534,8 @@ module vajra_csr
           ADDR_MCAUSE   : mcause_r  <= csr_new;
           ADDR_MTVAL    : mtval_r   <= csr_new;
           ADDR_SIE      : mie_r     <= (mie_r & ~mideleg_r) | (csr_new & mideleg_r);
+          ADDR_MIP      : mip_sw_r  <= csr_new & MIP_SW_MASK;
+          ADDR_SIP      : if (mideleg_r[1]) mip_sw_r[1] <= csr_new[1];     // SSIP only
           ADDR_STVEC    : stvec_r   <= {csr_new[31:2], csr_new[1:0] & 2'b01};
           ADDR_SSCRATCH : sscratch_r<= csr_new;
           ADDR_SEPC     : sepc_r    <= {csr_new[31:1], 1'b0};

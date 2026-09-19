@@ -9,7 +9,8 @@ VVP      ?= vvp
 RTL_CORE := rtl/core
 RTL_SOC  := rtl/soc
 TB_DIR   := tb
-SIM_DIR  := sim
+# (not "sim": that name is the phony target below)
+SIM_DIR  := build/make-sim
 PROGS    := programs
 
 PKG       := $(RTL_CORE)/vajra_pkg.sv
@@ -28,11 +29,16 @@ SOC_SRCS  := $(RTL_SOC)/vajra_bram.sv \
              $(RTL_SOC)/vajra_uart.sv \
              $(RTL_SOC)/vajra_clint.sv \
              $(RTL_SOC)/vajra_plic.sv \
+             $(RTL_SOC)/vajra_clic.sv \
              $(RTL_SOC)/vajra_keccak.sv \
              $(RTL_SOC)/vajra_trng.sv \
+             $(RTL_SOC)/vajra_gpio.sv \
+             $(RTL_SOC)/vajra_pwm.sv \
+             $(RTL_SOC)/vajra_wdt.sv \
+             $(RTL_SOC)/vajra_spi.sv \
              $(RTL_SOC)/vajra_soc.sv
 
-TB_SRCS   := $(TB_DIR)/tb_vajra.sv
+TB_SRCS   := $(RTL_CORE)/vajra_assertions.sv $(TB_DIR)/tb_vajra.sv
 
 ALL_SRCS  := $(CORE_SRCS) $(SOC_SRCS) $(TB_SRCS)
 
@@ -59,8 +65,11 @@ $(SIM_OUT): $(ALL_SRCS) | $(SIM_DIR)
 
 build: $(SIM_OUT) $(PROGS)/build/smoke.hex
 
+# The testbench always ends with $$finish (exit 0), so check the log: the
+# target fails unless the PASS line is present and no assertion fired.
 sim: build
-	$(VVP) $(SIM_OUT) +IMEM=$(IMEM)
+	$(VVP) $(SIM_OUT) +IMEM=$(IMEM) | tee $(SIM_DIR)/sim.log
+	@grep -q '^\[TB\] PASS' $(SIM_DIR)/sim.log && ! grep -q '^ERROR' $(SIM_DIR)/sim.log
 
 clean:
 	rm -rf $(SIM_DIR) $(PROGS)/build *.vcd

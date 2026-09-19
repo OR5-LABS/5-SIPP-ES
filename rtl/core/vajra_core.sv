@@ -1,5 +1,6 @@
 // ============================================================================
-// vajra_core.sv — Vajra RV32IMAC 5-stage in-order pipeline (IF→ID→EX→MEM→WB)
+// vajra_core.sv — Vajra RV32IMA 5-stage in-order pipeline (IF→ID→EX→MEM→WB)
+// (RV32C is not implemented: fetch is 32-bit aligned, misa.C = 0)
 // Adds, relative to a basic M-mode core:
 //   - S+U privilege modes with mstatus.MPP / SPP
 //   - Trap delegation (medeleg / mideleg)
@@ -149,8 +150,11 @@ module vajra_core
   logic [2:0]  idex_funct3;
   logic        idex_valid;
 
+  // The load-use bubble is inserted only when the pipe advances: flushing ID/EX
+  // during a memory stall destroyed the load sitting in EX (a load directly
+  // behind a stalled store, followed by a use of its result, was lost).
   logic flush_idex;
-  assign flush_idex = flush_id || (ex_redirect && !full_stall) || clic_accept || clic_trap_commit;
+  assign flush_idex = ((flush_id || ex_redirect) && !full_stall) || clic_accept || clic_trap_commit;
 
   always_ff @(posedge clk) begin
     if (rst || flush_idex) begin
@@ -255,13 +259,14 @@ module vajra_core
   assign branch_target = idex_pc + idex_imm;
 
   // System instruction sub-types
-  logic is_ecall, is_ebreak, is_mret, is_sret, is_wfi;
+  logic is_ecall, is_ebreak, is_mret, is_sret, is_wfi, is_sfence;
   always_comb begin
     is_ecall  = idex_ctrl.is_system && (idex_instr[31:20] == 12'h000);
     is_ebreak = idex_ctrl.is_system && (idex_instr[31:20] == 12'h001);
     is_mret   = idex_ctrl.is_system && (idex_instr[31:20] == 12'h302);
     is_sret   = idex_ctrl.is_system && (idex_instr[31:20] == 12'h102);
     is_wfi    = idex_ctrl.is_system && (idex_instr[31:20] == 12'h105);
+    is_sfence = idex_ctrl.is_system && (idex_instr[31:25] == 7'b000_1001);
   end
 
   // CSR interface
@@ -273,10 +278,57 @@ module vajra_core
   logic        csr_int_pending;
   logic [31:0] csr_int_cause;
   priv_t       csr_priv;
+  // The CSR file exports the PMP state as packed arrays (Icarus 12 does not
+  // propagate unpacked-array *output* ports -- the PMP unit used to see an
+  // all-X configuration, so no entry ever matched and every S/U-mode access
+  // faulted).  Unpack here for the PMP checkers.
+  logic [PMP_N-1:0][7:0]  pmpcfg_pk;
+  logic [PMP_N-1:0][31:0] pmpaddr_pk;
   logic [7:0]  pmpcfg_arr  [0:PMP_N-1];
   logic [31:0] pmpaddr_arr [0:PMP_N-1];
+  for (genvar gp = 0; gp < PMP_N; gp++) begin : pmp_unpack
+    assign pmpcfg_arr [gp] = pmpcfg_pk [gp];
+    assign pmpaddr_arr[gp] = pmpaddr_pk[gp];
+  end
 
   assign csr_we = idex_ctrl.is_csr && idex_valid && !full_stall;
+
+  // CSR source operand: CSRRWI/CSRRSI/CSRRCI use the 5-bit rs1 *field* as an
+  // immediate (previously the value of register x[rs1] was used instead).
+  logic [31:0] csr_src;
+  assign csr_src = idex_funct3[2] ? {27'h0, idex_rs1} : ex_fwd_rs1;
+
+  // CSR access checks (privileged spec 2.1): csr[9:8] is the lowest privilege
+  // allowed to access the CSR, and csr[11:10] == 2'b11 marks it read-only.
+  // CSRRW/CSRRWI always write; CSRRS/CSRRC(I) write only when rs1/uimm != 0.
+  logic csr_writes, csr_access_fault;
+  assign csr_writes       = (idex_funct3[1:0] == 2'b01) || (idex_rs1 != 5'd0);
+  assign csr_access_fault = idex_ctrl.is_csr
+                          && ((idex_csr_addr[9:8] > csr_priv)
+                              || ((idex_csr_addr[11:10] == 2'b11) && csr_writes));
+
+  // Trap virtualization (mstatus.TVM/TSR/TW): in S-mode, satp accesses and
+  // SFENCE.VMA trap when TVM=1 and SRET traps when TSR=1; WFI below M-mode
+  // traps when TW=1.
+  logic csr_wfi_wake, csr_tvm, csr_tsr, csr_tw, tvm_tsr_tw_fault;
+  assign tvm_tsr_tw_fault =
+      ((csr_priv == PRIV_S) && ((csr_tvm && (is_sfence ||
+                                   (idex_ctrl.is_csr && idex_csr_addr == 12'h180)))
+                                || (csr_tsr && is_sret)))
+   || ((csr_priv != PRIV_M) && csr_tw && is_wfi);
+
+  // Instruction-address-misaligned: the fetch path is 32-bit only (IALIGN=32,
+  // RV32C is not implemented), so a taken jump/branch to a target with bit 1
+  // set must trap instead of silently fetching the enclosing aligned word.
+  logic        jump_taken, jump_misaligned;
+  logic [31:0] jump_target;
+  always_comb begin
+    jump_taken  = idex_valid && (idex_ctrl.is_jalr || idex_ctrl.is_jal ||
+                                 (idex_ctrl.is_branch && branch_taken));
+    jump_target = idex_ctrl.is_jalr ? jalr_target :
+                  idex_ctrl.is_jal  ? alu_result  : branch_target;
+    jump_misaligned = jump_taken && jump_target[1];
+  end
 
   // EX-stage trap detection
   logic        ex_trap_en;
@@ -289,6 +341,10 @@ module vajra_core
     if (csr_int_pending && idex_valid) begin
       ex_trap_en    = 1'b1;
       ex_trap_cause = csr_int_cause;
+    end else if (jump_misaligned) begin
+      ex_trap_en    = 1'b1;
+      ex_trap_cause = CAUSE_INST_ALIGN;
+      ex_trap_tval  = jump_target;
     end else if (idex_valid && is_ecall) begin
       ex_trap_en    = 1'b1;
       case (csr_priv)
@@ -300,7 +356,8 @@ module vajra_core
       ex_trap_en    = 1'b1;
       ex_trap_cause = CAUSE_BREAKPOINT;
       ex_trap_tval  = idex_pc;
-    end else if (idex_valid && idex_ctrl.is_illegal) begin
+    end else if (idex_valid && (idex_ctrl.is_illegal || csr_access_fault
+                                || tvm_tsr_tw_fault)) begin
       ex_trap_en    = 1'b1;
       ex_trap_cause = CAUSE_ILLEGAL;
       ex_trap_tval  = idex_instr;
@@ -316,7 +373,8 @@ module vajra_core
   //   takes priority so we never park mid memory access.
   // -------------------------------------------------------------------------
   always_comb begin
-    wfi_stall = is_wfi && idex_valid && !mem_stall && !csr_int_pending && !clic_irq;
+    wfi_stall = is_wfi && idex_valid && !mem_stall && !mem_trap_en && !ex_trap_en
+             && !csr_int_pending && !csr_wfi_wake && !clic_irq;
   end
 
   // MEM-stage trap signals (forward declarations)
@@ -367,7 +425,7 @@ module vajra_core
     .csr_we      (csr_we),
     .csr_addr    (idex_csr_addr),
     .csr_op      (idex_funct3),
-    .csr_wdata   (ex_fwd_rs1),
+    .csr_wdata   (csr_src),
     .csr_rdata   (csr_rdata),
     .csr_illegal (csr_illegal),
     .trap_en     (trap_en_csr),
@@ -390,9 +448,14 @@ module vajra_core
     .clic_trap_en    (clic_trap_commit),
     .clic_trap_id    (clic_pend_id_r),
     .clic_trap_level (clic_pend_level_r),
-    .instret_inc (wb_reg_we),
-    .pmpcfg_out  (pmpcfg_arr),
-    .pmpaddr_out (pmpaddr_arr),
+    .instret_inc (instret_inc),
+    .instret_dec (mem_trap_en && !clic_trap_commit),
+    .wfi_wake    (csr_wfi_wake),
+    .tvm_out     (csr_tvm),
+    .tsr_out     (csr_tsr),
+    .tw_out      (csr_tw),
+    .pmpcfg_out  (pmpcfg_pk),
+    .pmpaddr_out (pmpaddr_pk),
     .priv_out    (csr_priv)
   );
 
@@ -508,10 +571,18 @@ module vajra_core
   // exmem_result declared above (forward-decl for slang)
   ctrl_t       exmem_ctrl;
   logic [2:0]  exmem_funct3;
+  logic [4:0]  exmem_amo_op;            // funct5 of an A-extension instruction
   priv_t       exmem_priv;
 
+  // minstret: an instruction is counted when it leaves EX without trapping.
+  logic instret_inc;
+  assign instret_inc = idex_valid && !full_stall && !trap_en_csr && !clic_accept;
+
+  // Only a trap squashes the instruction leaving EX.  A jump/branch/xRET
+  // redirect must still retire: flushing it here dropped the JAL/JALR link
+  // register write (rv32ui jal/jalr/auipc failed on the missing link value).
   logic flush_exmem;
-  assign flush_exmem = flush_ex || (ex_redirect && !full_stall) || clic_accept;
+  assign flush_exmem = flush_ex || (trap_en_csr && !full_stall) || clic_accept;
 
   always_ff @(posedge clk) begin
     // wfi_stall drains EX/MEM to a bubble: the previous instruction has already
@@ -522,6 +593,7 @@ module vajra_core
       exmem_rd <= 5'h0;  exmem_ctrl <= '0; exmem_pc4 <= 32'h0;
       exmem_csr_rdata <= 32'h0; exmem_valid <= 1'b0;
       exmem_funct3 <= 3'h0; exmem_reg_write <= 1'b0;
+      exmem_amo_op <= 5'h0;
       exmem_priv   <= PRIV_M;
       exmem_result <= 32'h0;
     end else if (full_stall) begin
@@ -536,6 +608,7 @@ module vajra_core
       exmem_csr_rdata  <= csr_rdata;
       exmem_valid      <= idex_valid && !ex_trap_en;
       exmem_funct3     <= idex_funct3;
+      exmem_amo_op     <= idex_instr[31:27];
       exmem_reg_write  <= idex_ctrl.reg_write;
       exmem_priv       <= csr_priv;
       exmem_result     <= ex_result;
@@ -559,7 +632,9 @@ module vajra_core
           misalign_store = exmem_ctrl.mem_write && mem_addr[0];
         end
         MW_WORD: begin
-          misalign_load  = exmem_ctrl.mem_read  && (mem_addr[1:0] != 2'b00);
+          // an AMO (read+write) reports store/AMO misaligned
+          misalign_load  = exmem_ctrl.mem_read  && !exmem_ctrl.mem_write
+                        && (mem_addr[1:0] != 2'b00);
           misalign_store = exmem_ctrl.mem_write && (mem_addr[1:0] != 2'b00);
         end
         default: ;
@@ -597,9 +672,12 @@ module vajra_core
     .allow      (pmp_store_ok)
   );
 
+  // An AMO needs both read and write permission and reports store/AMO faults.
   logic load_fault, store_fault;
-  assign load_fault  = exmem_valid && exmem_ctrl.mem_read  && !pmp_load_ok  && !misalign_load;
-  assign store_fault = exmem_valid && exmem_ctrl.mem_write && !pmp_store_ok && !misalign_store;
+  assign load_fault  = exmem_valid && exmem_ctrl.mem_read && !exmem_ctrl.mem_write
+                     && !pmp_load_ok && !misalign_load;
+  assign store_fault = exmem_valid && exmem_ctrl.mem_write && !misalign_store
+                     && (!pmp_store_ok || (exmem_ctrl.mem_read && !pmp_load_ok));
 
   always_comb begin
     if (misalign_load) begin
@@ -620,9 +698,73 @@ module vajra_core
     end
   end
 
-  assign mem_stall = (exmem_ctrl.mem_read || exmem_ctrl.mem_write)
-                   && exmem_valid && !dmem_valid
-                   && !mem_trap_en;
+  // -------------------------------------------------------------------------
+  // A extension.  LR.W is a load that sets the reservation; SC.W stores only
+  // if the reservation still covers the address (rd = 0 on success, 1 on
+  // failure, and no bus access on failure); an AMO is a read phase (old value
+  // latched) followed by a write phase of op(old, rs2), with rd = old value.
+  // -------------------------------------------------------------------------
+  logic        is_lr, is_sc, is_amo_rmw, sc_ok;
+  logic        amo_wphase_r;            // AMO: 0 = read phase, 1 = write phase
+  logic [31:0] amo_old_r, amo_new;
+  logic        resv_valid_r;
+  logic [29:0] resv_addr_r;
+  assign is_lr      = exmem_ctrl.is_amo && (exmem_amo_op == 5'b00010);
+  assign is_sc      = exmem_ctrl.is_amo && (exmem_amo_op == 5'b00011);
+  assign is_amo_rmw = exmem_ctrl.is_amo && exmem_ctrl.mem_read && exmem_ctrl.mem_write;
+  assign sc_ok      = resv_valid_r && (resv_addr_r == mem_addr[31:2]);
+
+  always_comb begin
+    case (exmem_amo_op)
+      5'b00001: amo_new = exmem_fwd_rs2;                                    // SWAP
+      5'b00000: amo_new = amo_old_r + exmem_fwd_rs2;                        // ADD
+      5'b00100: amo_new = amo_old_r ^ exmem_fwd_rs2;                        // XOR
+      5'b01100: amo_new = amo_old_r & exmem_fwd_rs2;                        // AND
+      5'b01000: amo_new = amo_old_r | exmem_fwd_rs2;                        // OR
+      5'b10000: amo_new = ($signed(amo_old_r) < $signed(exmem_fwd_rs2)) ? amo_old_r : exmem_fwd_rs2; // MIN
+      5'b10100: amo_new = ($signed(amo_old_r) > $signed(exmem_fwd_rs2)) ? amo_old_r : exmem_fwd_rs2; // MAX
+      5'b11000: amo_new = (amo_old_r < exmem_fwd_rs2) ? amo_old_r : exmem_fwd_rs2;  // MINU
+      5'b11100: amo_new = (amo_old_r > exmem_fwd_rs2) ? amo_old_r : exmem_fwd_rs2;  // MAXU
+      default:  amo_new = exmem_fwd_rs2;
+    endcase
+  end
+
+  // This MEM-stage instruction performs a bus access (a failing SC does not).
+  logic mem_access;
+  assign mem_access = (exmem_ctrl.mem_read || exmem_ctrl.mem_write)
+                    && exmem_valid && !mem_trap_en && !(is_sc && !sc_ok);
+
+  // An AMO completes only when its write phase is acknowledged.
+  assign mem_stall = mem_access && (!dmem_valid || (is_amo_rmw && !amo_wphase_r));
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      amo_wphase_r <= 1'b0;
+      amo_old_r    <= 32'h0;
+      resv_valid_r <= 1'b0;
+      resv_addr_r  <= 30'h0;
+    end else begin
+      if (is_amo_rmw && mem_access && dmem_valid && !vfetch_r) begin
+        if (!amo_wphase_r) begin
+          amo_old_r    <= dmem_rdata;
+          amo_wphase_r <= 1'b1;
+        end else begin
+          amo_wphase_r <= 1'b0;
+        end
+      end
+      // reservation: set by a completing LR, cleared by any SC or trap
+      if (trap_en_csr) begin
+        resv_valid_r <= 1'b0;
+      end else if (!full_stall && exmem_valid && !mem_trap_en) begin
+        if (is_lr) begin
+          resv_valid_r <= 1'b1;
+          resv_addr_r  <= mem_addr[31:2];
+        end else if (is_sc) begin
+          resv_valid_r <= 1'b0;
+        end
+      end
+    end
+  end
 
   logic [3:0] mem_be;
   always_comb begin
@@ -636,7 +778,8 @@ module vajra_core
 
   logic [31:0] mem_wdata_aligned;
   always_comb begin
-    case (exmem_ctrl.mem_width)
+    if (is_amo_rmw) mem_wdata_aligned = amo_new;
+    else case (exmem_ctrl.mem_width)
       MW_BYTE: mem_wdata_aligned = {4{exmem_fwd_rs2[7:0]}};
       MW_HALF: mem_wdata_aligned = {2{exmem_fwd_rs2[15:0]}};
       default: mem_wdata_aligned = exmem_fwd_rs2;
@@ -650,9 +793,9 @@ module vajra_core
   assign dmem_wdata = mem_wdata_aligned;
   assign dmem_be    = vfetch_r ? 4'b1111             : mem_be;
   assign dmem_we    = vfetch_r ? 1'b0
-                    : (exmem_ctrl.mem_write && exmem_valid && !mem_trap_en);
+                    : (exmem_ctrl.mem_write && mem_access && (!is_amo_rmw || amo_wphase_r));
   assign dmem_re    = vfetch_r ? 1'b1
-                    : (exmem_ctrl.mem_read  && exmem_valid && !mem_trap_en);
+                    : (exmem_ctrl.mem_read  && mem_access && (!is_amo_rmw || !amo_wphase_r));
 
   // =========================================================================
   // MEM/WB register
@@ -680,7 +823,9 @@ module vajra_core
     end else begin
       memwb_pc            <= exmem_pc;
       memwb_alu_result    <= exmem_alu_result;
-      memwb_mem_rdata_raw <= dmem_rdata;
+      memwb_mem_rdata_raw <= is_amo_rmw ? amo_old_r
+                           : is_sc      ? {31'h0, !sc_ok}
+                           :              dmem_rdata;
       memwb_rd            <= exmem_rd;
       memwb_ctrl          <= exmem_ctrl;
       memwb_pc4           <= exmem_pc4;
