@@ -1,6 +1,6 @@
 // ============================================================================
-// vajra_pkg.sv — Shared types and constants for the Vajra RV32IMAC core
-// ISA   : RV32IMAC
+// vajra_pkg.sv — Shared types and constants for the Vajra core
+// ISA   : RV32IMAC_Zicsr_Zbb_Zcb
 // Privi : M + S + U
 // Extras: PMP (8 entries), trap delegation, HPM counters
 // ============================================================================
@@ -36,13 +36,20 @@ package vajra_pkg;
   //             rd = sext(a[7:0])*sext(b[7:0]) + sext(a[15:8])*sext(b[15:8])
   //                + sext(a[23:16])*sext(b[23:16]) + sext(a[31:24])*sext(b[31:24])
   // --------------------------------------------------------------------------
-  typedef enum logic [4:0] {
+  typedef enum logic [5:0] {
     ALU_ADD,     ALU_SUB,    ALU_SLL,    ALU_SLT,    ALU_SLTU,
     ALU_XOR,     ALU_SRL,    ALU_SRA,    ALU_OR,     ALU_AND,
     ALU_MUL,     ALU_MULH,   ALU_MULHSU, ALU_MULHU,
     ALU_DIV,     ALU_DIVU,   ALU_REM,    ALU_REMU,
     ALU_COPY_B,
-    ALU_DOT8
+    ALU_DOT8,
+    // ---- Zbb (bit manipulation, base subset) ----
+    ALU_ANDN,    ALU_ORN,    ALU_XNOR,
+    ALU_CLZ,     ALU_CTZ,    ALU_CPOP,
+    ALU_MAX,     ALU_MAXU,   ALU_MIN,    ALU_MINU,
+    ALU_SEXT_B,  ALU_SEXT_H, ALU_ZEXT_H,
+    ALU_ROL,     ALU_ROR,
+    ALU_ORC_B,   ALU_REV8
   } alu_op_t;
 
   // --------------------------------------------------------------------------

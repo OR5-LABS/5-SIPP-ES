@@ -90,6 +90,36 @@ module tb_vajra;
   int trace_on;
   initial trace_on = $value$plusargs("TRACE=%d", trace_on);
 
+  // --------------------------------------------------------------------------
+  // Optional signature dump, used by run_arch_test.sh.  With
+  //   +SIGDUMP=<file> +SIGBEGIN=<hex> +SIGEND=<hex>
+  // the words of IRAM in [SIGBEGIN, SIGEND) are written to <file>, one 32-bit
+  // hex word per line, when the run ends.  Without +SIGDUMP nothing happens,
+  // so every other testbench run is unaffected.
+  // --------------------------------------------------------------------------
+  string sig_file;
+  int    sig_begin, sig_end;
+  task dump_signature;
+    integer fd, a;
+    begin
+      if ($value$plusargs("SIGDUMP=%s", sig_file)) begin
+        sig_begin = 0;
+        sig_end   = 0;
+        if (!$value$plusargs("SIGBEGIN=%h", sig_begin)) sig_begin = 0;
+        if (!$value$plusargs("SIGEND=%h",   sig_end))   sig_end   = 0;
+        fd = $fopen(sig_file, "w");
+        if (fd == 0) begin
+          $display("[TB] cannot open signature dump file %s", sig_file);
+        end else begin
+          for (a = sig_begin; a < sig_end; a = a + 4)
+            $fdisplay(fd, "%08x", dut.u_iram.mem[a[15:2]]);
+          $fclose(fd);
+          $display("[TB] signature dumped: %0d words from 0x%08x", (sig_end - sig_begin) / 4, sig_begin);
+        end
+      end
+    end
+  endtask
+
   // Main run loop — watch tohost / halted / timeout
   // Cycle budget: 50_000 by default, override with +MAXCYC=<n>.
   int cycle_count;
@@ -118,16 +148,19 @@ module tb_vajra;
         end else begin
           $display("[TB] FAIL — tohost == 0x%08x (expected 1)", tohost);
         end
+        dump_signature();
         $finish;
       end
       if (halted) begin
         $display("[TB] Core HALTED (PC reached an unhandled trap) at cycle %0d",
                  cycle_count);
         $display("[TB] FAIL — halt without successful tohost handshake");
+        dump_signature();
         $finish;
       end
     end
     $display("[TB] FAIL — timeout after %0d cycles", cycle_count);
+    dump_signature();
     $finish;
   end
 

@@ -1,6 +1,7 @@
 // ============================================================================
-// vajra_decode.sv — Combinational instruction decoder for RV32IMAC
-// Covers: RV32I, RV32M, RV32A, FENCE (NOP), SYSTEM (CSR/ECALL/EBREAK/MRET/SRET/WFI)
+// vajra_decode.sv — Combinational instruction decoder for RV32IMAC_Zicsr_Zbb
+// Covers: RV32I, RV32M, RV32A, Zbb, FENCE (NOP),
+//         SYSTEM (CSR/ECALL/EBREAK/MRET/SRET/WFI)
 // 16-bit (RV32C) instructions are expanded to their 32-bit form in the IF
 // stage (vajra_compress.sv) before they reach this decoder.
 // ============================================================================
@@ -153,11 +154,26 @@ module vajra_decode
           3'b111: ctrl.alu_op = ALU_AND;
           3'b001: begin
             if (funct7 == 7'b000_0000) ctrl.alu_op = ALU_SLL;
+            // Zbb single-operand ops share funct3=001 / funct7=0110000 and
+            // are selected by the rs2 field.
+            else if (funct7 == 7'b011_0000) begin
+              case (instr[24:20])
+                5'b00000: ctrl.alu_op = ALU_CLZ;
+                5'b00001: ctrl.alu_op = ALU_CTZ;
+                5'b00010: ctrl.alu_op = ALU_CPOP;
+                5'b00100: ctrl.alu_op = ALU_SEXT_B;
+                5'b00101: ctrl.alu_op = ALU_SEXT_H;
+                default:  ctrl.is_illegal = 1'b1;
+              endcase
+            end
             else                       ctrl.is_illegal = 1'b1;
           end
           3'b101: begin
             if      (funct7 == 7'b000_0000) ctrl.alu_op = ALU_SRL;
             else if (funct7 == 7'b010_0000) ctrl.alu_op = ALU_SRA;
+            else if (funct7 == 7'b011_0000) ctrl.alu_op = ALU_ROR;  // Zbb RORI
+            else if (instr[31:20] == 12'b0010100_00111) ctrl.alu_op = ALU_ORC_B;
+            else if (instr[31:20] == 12'b0110100_11000) ctrl.alu_op = ALU_REV8;
             else                            ctrl.is_illegal = 1'b1;
           end
           default: ctrl.is_illegal = 1'b1;
@@ -187,6 +203,14 @@ module vajra_decode
               ctrl.wb_sel     = WB_NONE;
             end
           endcase
+        end else if (funct7 == 7'b000_0100 && funct3 == 3'b100) begin
+          // Zbb ZEXT.H (RV32 encoding): pack rd, rs1, x0
+          if (instr[24:20] == 5'b00000) ctrl.alu_op = ALU_ZEXT_H;
+          else begin
+            ctrl.is_illegal = 1'b1;
+            ctrl.reg_write  = 1'b0;
+            ctrl.wb_sel     = WB_NONE;
+          end
         end else begin
           case ({funct7, funct3})
             {7'b000_0000, 3'b000}: ctrl.alu_op = ALU_ADD;
@@ -199,6 +223,16 @@ module vajra_decode
             {7'b010_0000, 3'b101}: ctrl.alu_op = ALU_SRA;
             {7'b000_0000, 3'b110}: ctrl.alu_op = ALU_OR;
             {7'b000_0000, 3'b111}: ctrl.alu_op = ALU_AND;
+            // ---- Zbb ----
+            {7'b010_0000, 3'b111}: ctrl.alu_op = ALU_ANDN;
+            {7'b010_0000, 3'b110}: ctrl.alu_op = ALU_ORN;
+            {7'b010_0000, 3'b100}: ctrl.alu_op = ALU_XNOR;
+            {7'b000_0101, 3'b100}: ctrl.alu_op = ALU_MIN;
+            {7'b000_0101, 3'b101}: ctrl.alu_op = ALU_MINU;
+            {7'b000_0101, 3'b110}: ctrl.alu_op = ALU_MAX;
+            {7'b000_0101, 3'b111}: ctrl.alu_op = ALU_MAXU;
+            {7'b011_0000, 3'b001}: ctrl.alu_op = ALU_ROL;
+            {7'b011_0000, 3'b101}: ctrl.alu_op = ALU_ROR;
             default: begin
               ctrl.is_illegal = 1'b1;
               ctrl.reg_write  = 1'b0;

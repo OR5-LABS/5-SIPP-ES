@@ -4,6 +4,11 @@
 // exact.  RVC(...) emits an explicit 16-bit instruction.
 #define RVC(insn...) .option push; .option rvc; insn; .option pop
 
+// Same, for a 16-bit Zcb instruction.  The local .option arch makes the
+// encoding available whatever the build's -march is, so these tests read the
+// same in the 32-bit and the compressed build.
+#define ZCB(insn...) .option push; .option arch, +zcb; .option rvc; insn; .option pop
+
 // Word-align (padding with a C.NOP if needed): the next instruction starts
 // on the lower half of a word (pc[1] = 0).
 #define EVEN_HALF .option push; .option rvc; .balign 4; .option pop
