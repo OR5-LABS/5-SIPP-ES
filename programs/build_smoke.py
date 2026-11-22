@@ -1,4 +1,4 @@
-"""Hand-assemble a small RV32IM smoke test for vajra.
+"""Hand-assemble a small RV32IM smoke test for five_sipp_es.
 
 Tests:
   1. ADDI, ADD, SUB, AND, OR, XOR, SLL, SLT

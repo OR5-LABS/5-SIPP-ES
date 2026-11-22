@@ -13,7 +13,7 @@
 //               led[1] = halted / tohost written
 //               led[2] = PASS  (tohost == 1)
 //               led[3] = FAIL  (tohost written and != 1)
-// UART: 115200-8N1 (vajra ships a synthesizable UART).
+// UART: 115200-8N1 (five_sipp_es ships a synthesizable UART).
 // ============================================================================
 `default_nettype none
 

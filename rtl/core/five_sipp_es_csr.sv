@@ -264,7 +264,7 @@ module five_sipp_es_csr
       ADDR_MHARTID  : csr_rdata = 32'(HART_ID);
       ADDR_MVENDORID: csr_rdata = 32'h0;
       ADDR_MARCHID  : csr_rdata = 32'h0;
-      ADDR_MIMPID   : csr_rdata = 32'h0001_0000;  // 'vajra v1'
+      ADDR_MIMPID   : csr_rdata = 32'h0001_0000;  // 'five_sipp_es v1'
 
       default       : csr_rdata = 32'h0;
     endcase

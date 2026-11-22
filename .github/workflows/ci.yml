@@ -29,7 +29,7 @@ jobs:
 
       # run_tests.sh runs every script listed in tests/expected.txt:
       # build.sh (SoC self-checking gate), run_isa.sh (official riscv-tests
-      # rv32ui/um/ua/uc/uzbb/mi/si on the Vajra SoC testbench), run_isa_rvc.sh
+      # rv32ui/um/ua/uc/uzbb/mi/si on the Five-SIPP-ES SoC testbench), run_isa_rvc.sh
       # (the same suites rebuilt with -march=rv32imac_..._zcb, so compressed
       # instructions are used throughout), run_rvc_directed.sh (directed
       # RV32C/Zcb tests) and run_arch_test.sh (the official riscv-arch-test
