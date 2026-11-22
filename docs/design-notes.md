@@ -73,7 +73,7 @@ in [five_sipp_es_alu.sv](rtl/core/five_sipp_es_alu.sv) as `ALU_DOT8` and decoded
 ## Layout
 
 ```
-vajra/
+five_sipp_es/
 ├── rtl/
 │   ├── core/    five_sipp_es_pkg.sv, alu, regfile, decode, compress, hazard,
 │   │           pmp, csr, core, assertions
@@ -146,9 +146,9 @@ recipe per board. From the repo root:
 
 ```bash
 cd common/fpga
-make vajra-nexys      # Xilinx Vivado batch synthesis (Nexys A7 100T)
-make vajra-ice40      # yosys + nextpnr-ice40 + icepack + iceprog
-make vajra-ecp5       # yosys + nextpnr-ecp5 + ecppack + openFPGAloader
+make five_sipp_es-nexys      # Xilinx Vivado batch synthesis (Nexys A7 100T)
+make five_sipp_es-ice40      # yosys + nextpnr-ice40 + icepack + iceprog
+make five_sipp_es-ecp5       # yosys + nextpnr-ecp5 + ecppack + openFPGAloader
 ```
 
 Expected behavior on board: LED[7:0] mirrors `soc.leds`; LED[15:8]
@@ -173,7 +173,7 @@ NEORV32, Rocket, CVA6, BOOM, Hummingbird, SHAKTI, Snitch, Kronos, see
 ## Known limitations
 
 - MUL/DIV are single-cycle (combinational) in five_sipp_es_alu — see
-  `five_sipp_es_alu.sv`. A multi-cycle iterative unit (the one trishul ships)
+  `five_sipp_es_alu.sv`. A multi-cycle iterative unit (the one five_sipp_af ships)
   is a drop-in replacement.
 - Instruction-fetch PMP is not enforced (only data accesses are checked).
 - One known X-propagation path through the WB stage on the first load

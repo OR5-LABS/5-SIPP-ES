@@ -89,7 +89,7 @@ ct5_ill:
   CHECK_EVEN(ct5_ill)
 
   #-------------------------------------------------------------------------
-  # Test 6: a C.FLW encoding is illegal (Vajra has no F extension)
+  # Test 6: a C.FLW encoding is illegal (Five-SIPP-ES has no F extension)
   #-------------------------------------------------------------------------
   li TESTNUM, 6
   li s2, 0
@@ -137,7 +137,7 @@ ct8_sw:
   li s2, 0
   ODD_HALF
 ct9_ill:
-  .half 0x000b                    # custom-0 opcode: illegal on Vajra
+  .half 0x000b                    # custom-0 opcode: illegal on Five-SIPP-ES
   .half 0x1234
   addi a0, a0, 9                  # MRET target, straddles
   CHECK_TRAP(CAUSE_ILLEGAL_INSTRUCTION, ct9_ill, 0x1234000b)

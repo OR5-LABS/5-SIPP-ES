@@ -4,7 +4,7 @@
 #
 # Before running, generate the firmware image and copy it into <BUILD_DIR> as
 # firmware.mem (the IRAM $readmemh init). For example, from sw/:
-#   ./build_c.sh vajra selftest.c     # or use a vajra smoke hex
+#   ./build_c.sh five_sipp_es selftest.c     # or use a five_sipp_es smoke hex
 #   cp build/prog.hex <BUILD_DIR>/firmware.mem
 # (The .mem must be one 32-bit hex word per line — same format as our .hex.)
 # =============================================================================
@@ -14,7 +14,7 @@ if {[llength $argv] != 2} {
 }
 set root      [lindex $argv 0]
 set build_dir [lindex $argv 1]
-set fpga_dir  $root/vajra/fpga/arty_a7
+set fpga_dir  $root/five_sipp_es/fpga/arty_a7
 set part      xc7a100tcsg324-1
 
 file mkdir $build_dir

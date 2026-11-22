@@ -1,5 +1,5 @@
 /* ============================================================================
- * start.S — Vajra reset/boot code for FreeRTOS.
+ * start.S — Five-SIPP-ES reset/boot code for FreeRTOS.
  *   - initialise gp (global pointer) and sp (boot stack)
  *   - copy .data from IRAM LMA to DRAM VMA
  *   - zero .bss
