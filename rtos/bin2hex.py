@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bin2hex.py — convert a raw binary (objcopy -O binary of the IRAM image,
 starting at address 0x00000000) into the word-per-line $readmemh format the
-Vajra testbench loads into IRAM.
+5-SIPP-ES testbench loads into IRAM.
 
 Usage: python bin2hex.py <in.bin> <out.hex>
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
-# run_isa.sh -- build and run the OFFICIAL riscv-tests ISA suites on the Vajra
-# SoC testbench (tb/tb_vajra.sv, unmodified SoC).
+# run_isa.sh -- build and run the OFFICIAL riscv-tests ISA suites on the 5-SIPP-ES
+# SoC testbench (tb/tb_five_sipp_es.sv, unmodified SoC).
 #
 #   ./run_isa.sh                      all suites: rv32ui rv32um rv32ua rv32uc
 #                                     rv32uzbb rv32mi rv32si
@@ -14,7 +14,7 @@
 #                                     own .option rvc)
 #
 # Sources: third_party/riscv-tests (vendored test bodies + test_macros.h, with
-# LICENSE) and a Vajra adaptation of the riscv-test-env "p" environment
+# LICENSE) and a 5-SIPP-ES adaptation of the riscv-test-env "p" environment
 # (third_party/riscv-tests/env: code+data linked at 0x0 in IRAM, tohost at the
 # SoC tohost register 0x2000_0000).  A test PASSes when its first tohost write
 # is 1; any other value ((TESTNUM<<1)|1, or 1337-tagged for an unexpected
@@ -27,9 +27,18 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-TC="${RISCV_TC:-$(dirname "$(command -v riscv-none-elf-gcc || echo /opt/riscv/bin/riscv-none-elf-gcc)")}"
-GCC="$TC/riscv-none-elf-gcc"; OBJCOPY="$TC/riscv-none-elf-objcopy"
-IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
+if [ -z "${GCC:-}" ]; then
+  for tuple in riscv-none-elf riscv32-unknown-elf riscv64-unknown-elf riscv-elf riscv64-elf; do
+    if command -v "${tuple}-gcc" &>/dev/null; then
+      GCC="${tuple}-gcc"
+      OBJCOPY="${tuple}-objcopy"
+      break
+    fi
+  done
+fi
+GCC="${GCC:-riscv-none-elf-gcc}"
+OBJCOPY="${OBJCOPY:-riscv-none-elf-objcopy}"
+
 RT=third_party/riscv-tests
 MARCH="${ISA_MARCH:-rv32ima}"
 # Extensions every suite is built with.  Zcb is only added to the compressed
@@ -44,30 +53,22 @@ OUT=build/isa-$MARCH
 SUITES="${*:-rv32ui rv32um rv32ua rv32uc rv32uzbb rv32mi rv32si}"
 MAXCYC=200000
 
-# Tests that cannot run on Vajra, with the reason.  Format: suite/test|reason
+# Tests that cannot run on 5-SIPP-ES, with the reason.  Format: suite/test|reason
 SKIP="
-rv32si/dirty|needs Sv32 virtual memory (Vajra has no MMU; satp is read-only zero)
-rv32ui/ma_data|needs misaligned loads/stores in hardware (Vajra traps them, as the spec permits; see rv32mi *-misaligned, ma_addr)
+rv32si/dirty|needs Sv32 virtual memory (5-SIPP-ES has no MMU; satp is read-only zero)
+rv32ui/ma_data|needs misaligned loads/stores in hardware (5-SIPP-ES traps them, as the spec permits; see rv32mi *-misaligned, ma_addr)
 "
 
 skip_reason() { printf '%s\n' "$SKIP" | sed -n "s#^$1|##p"; }
 
 mkdir -p "$OUT" sim
-echo "Compiling Vajra SoC testbench ... (tests built with -march=${MARCH}${ARCH_EXT})"
-if ! "$IVL" -g2012 -I rtl/core -I rtl/soc -o sim/tb_vajra_isa_$MARCH \
-  rtl/core/vajra_pkg.sv rtl/core/vajra_alu.sv rtl/core/vajra_regfile.sv \
-  rtl/core/vajra_decode.sv rtl/core/vajra_compress.sv rtl/core/vajra_hazard.sv \
-  rtl/core/vajra_pmp.sv rtl/core/vajra_csr.sv rtl/core/vajra_core.sv \
-  rtl/soc/vajra_bram.sv rtl/soc/vajra_uart.sv rtl/soc/vajra_clint.sv \
-  rtl/soc/vajra_plic.sv rtl/soc/vajra_clic.sv rtl/soc/vajra_keccak.sv rtl/soc/vajra_trng.sv \
-  rtl/soc/vajra_gpio.sv rtl/soc/vajra_pwm.sv rtl/soc/vajra_wdt.sv rtl/soc/vajra_spi.sv \
-  rtl/soc/vajra_soc.sv rtl/core/vajra_assertions.sv tb/tb_vajra.sv > "$OUT/iverilog.log" 2>&1; then
-  cat "$OUT/iverilog.log"; echo "ISA: testbench compile error"; exit 1
+if [ ! -x sim/tb_five_sipp_es ]; then
+  bash ./build.sh
 fi
 
 pass=0; fail=0; skip=0; failed=""
 for d in $SUITES; do
-  # official suites live in $RT/isa, Vajra's directed suites in tests/isa
+  # official suites live in $RT/isa, 5-SIPP-ES's directed suites in tests/isa
   if   [ -d "$RT/isa/$d" ];  then sdir="$RT/isa/$d"
   elif [ -d "tests/isa/$d" ]; then sdir="tests/isa/$d"
   else echo "unknown suite $d"; exit 1; fi
@@ -106,7 +107,7 @@ with open(sys.argv[2], 'w') as f:
         f.write('%08x\n' % int.from_bytes(b[i:i+4], 'little'))
 " "$bin" "$hex"
     log="$OUT/$d-$t.sim.log"
-    "$VVP" -n sim/tb_vajra_isa_$MARCH +IMEM="$hex" +MAXCYC=$MAXCYC +NOVCD > "$log" 2>&1
+    ./sim/tb_five_sipp_es +IMEM="$hex" +MAXCYC=$MAXCYC +NOVCD > "$log" 2>&1
     th=$(sed -n 's/.*tohost write: 0x\([0-9a-fA-F]*\).*/\1/p' "$log" | head -1)
     if [ "$th" = "00000001" ] && ! grep -q '^ERROR' "$log"; then
       printf "  %-26s PASS\n" "$name"; pass=$((pass+1))

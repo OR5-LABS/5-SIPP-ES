@@ -1,4 +1,4 @@
-"""Watchdog (WDT) directed test for Vajra.
+"""Watchdog (WDT) directed test for 5-SIPP-ES.
 
 The WDT is a down-counter reloaded on kick (write magic 0x600D_600D to KICK).
 While enabled it counts down; reaching 0 sets a sticky STATUS.fired flag and

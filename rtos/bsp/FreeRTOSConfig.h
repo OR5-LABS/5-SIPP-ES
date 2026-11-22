@@ -1,7 +1,7 @@
 /* ============================================================================
- * FreeRTOSConfig.h — FreeRTOS configuration for the Vajra RV32IMAC MCU.
+ * FreeRTOSConfig.h — FreeRTOS configuration for the 5-SIPP-ES RV32IMAC MCU.
  *
- * Tick source: Vajra CLINT machine timer (mtime @0x0200_BFF8,
+ * Tick source: 5-SIPP-ES CLINT machine timer (mtime @0x0200_BFF8,
  *              mtimecmp @0x0200_4000).  mtime increments every core clock,
  *              so uxTimerIncrementsForOneTick = configCPU_CLOCK_HZ /
  *              configTICK_RATE_HZ = cycles between preemptive ticks.
@@ -13,7 +13,7 @@
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H
 
-/* --- Vajra CLINT addresses for the RISC-V port's tick timer --- */
+/* --- 5-SIPP-ES CLINT addresses for the RISC-V port's tick timer --- */
 #define configMTIME_BASE_ADDRESS       ( 0x0200BFF8UL )
 #define configMTIMECMP_BASE_ADDRESS    ( 0x02004000UL )
 

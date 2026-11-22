@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# build_rtos.sh — compile real FreeRTOS + Vajra BSP + demo app into a Vajra
+# build_rtos.sh — compile real FreeRTOS + 5-SIPP-ES BSP + demo app into a 5-SIPP-ES
 # IRAM hex image.  Produces two images:
 #   build/freertos.hex        — preemptive demo (CLINT tick enabled)
 #   build/freertos_notick.hex — NEGATIVE CONTROL (tick timer never armed)
@@ -26,7 +26,7 @@ CFLAGS="$ARCH -Os -g -ffreestanding -fno-common -Wall -Wextra \
         -fno-builtin-printf -mcmodel=medany \
         -ffunction-sections -fdata-sections $INCLUDES"
 LDFLAGS="$ARCH -nostartfiles -nostdlib -Wl,--gc-sections \
-         -Wl,-T,bsp/vajra.ld -Wl,--no-warn-rwx-segments"
+         -Wl,-T,bsp/five_sipp_es.ld -Wl,--no-warn-rwx-segments"
 LIBS="-lgcc"
 
 mkdir -p build
@@ -34,7 +34,7 @@ mkdir -p build
 # ---- common sources ------------------------------------------------------
 COMMON_C="$K/tasks.c $K/list.c $K/queue.c $K/timers.c \
           $K/portable/MemMang/heap_4.c $PORT/port.c \
-          bsp/vajra_bsp.c"
+          bsp/five_sipp_es_bsp.c"
 COMMON_S="bsp/start.S $PORT/portASM.S"
 APP_C="app/main.c"
 

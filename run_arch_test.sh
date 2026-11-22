@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # ============================================================================
 # run_arch_test.sh -- build and run the OFFICIAL riscv-arch-test Zcb tests on
-# the Vajra SoC testbench (tb/tb_vajra.sv, unmodified SoC).
+# the 5-SIPP-ES SoC testbench (tb/tb_five_sipp_es.sv, unmodified SoC).
 #
 #   ./run_arch_test.sh                    all 11 Zcb tests
 #   ./run_arch_test.sh Zcb-c.not-00       selected tests (name or substring)
 #
 # Sources: third_party/riscv-arch-test (the Zcb / ZcbM / ZcbZbb test bodies and
 # the framework headers they include, with the Apache-2.0 LICENSE) plus the
-# Vajra target files in tests/arch/vajra (rvtest_config.h, rvmodel_macros.h,
+# 5-SIPP-ES target files in tests/arch/five_sipp_es (rvtest_config.h, rvmodel_macros.h,
 # link.ld and zcb_equiv.h).
 #
 # The framework's tests are self-checking: the signature region of the ELF is
@@ -19,15 +19,15 @@
 # to the SoC tohost register at 0x2000_0000.  A test PASSes here when its first
 # tohost write is 1 AND its summary line says PASSED.
 #
-# Upstream the expected results come from the Sail reference model.  Vajra has
+# Upstream the expected results come from the Sail reference model.  5-SIPP-ES has
 # no reference model, so each test is instead built twice from the same
 # vendored source:
 #
 #   1. the reference build replaces every Zcb mnemonic with the 32-bit
 #      instruction the Zcb specification defines it to be equivalent to
-#      (tests/arch/vajra/zcb_equiv.h) and is assembled for a march WITHOUT Zcb,
+#      (tests/arch/five_sipp_es/zcb_equiv.h) and is assembled for a march WITHOUT Zcb,
 #      so a mnemonic that slipped through would fail to assemble.  It runs on
-#      the Vajra RTL in signature mode and its signature region is dumped from
+#      the 5-SIPP-ES RTL in signature mode and its signature region is dumped from
 #      IRAM by the testbench (+SIGDUMP).
 #
 #   2. the self-check build assembles the real 16-bit Zcb encodings and is
@@ -46,12 +46,23 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-TC="${RISCV_TC:-$(dirname "$(command -v riscv-none-elf-gcc || echo /opt/riscv/bin/riscv-none-elf-gcc)")}"
-GCC="$TC/riscv-none-elf-gcc"; OBJCOPY="$TC/riscv-none-elf-objcopy"; NM="$TC/riscv-none-elf-nm"
-IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
+if [ -z "${GCC:-}" ]; then
+  for tuple in riscv-none-elf riscv32-unknown-elf riscv64-unknown-elf riscv-elf riscv64-elf; do
+    if command -v "${tuple}-gcc" &>/dev/null; then
+      GCC="${tuple}-gcc"
+      OBJCOPY="${tuple}-objcopy"
+      NM="${tuple}-nm"
+      break
+    fi
+  done
+fi
+GCC="${GCC:-riscv-none-elf-gcc}"
+OBJCOPY="${OBJCOPY:-riscv-none-elf-objcopy}"
+NM="${NM:-riscv-none-elf-nm}"
+
 
 AT=third_party/riscv-arch-test
-DUT=tests/arch/vajra
+DUT=tests/arch/five_sipp_es
 OUT=build/arch-test
 MAXCYC=4000000
 
@@ -62,16 +73,8 @@ MARCH_REF=rv32imac_zicsr_zifencei_zbb
 
 mkdir -p "$OUT" sim
 
-echo "Compiling Vajra SoC testbench ..."
-if ! "$IVL" -g2012 -I rtl/core -I rtl/soc -o sim/tb_vajra_arch \
-  rtl/core/vajra_pkg.sv rtl/core/vajra_alu.sv rtl/core/vajra_regfile.sv \
-  rtl/core/vajra_decode.sv rtl/core/vajra_compress.sv rtl/core/vajra_hazard.sv \
-  rtl/core/vajra_pmp.sv rtl/core/vajra_csr.sv rtl/core/vajra_core.sv \
-  rtl/soc/vajra_bram.sv rtl/soc/vajra_uart.sv rtl/soc/vajra_clint.sv \
-  rtl/soc/vajra_plic.sv rtl/soc/vajra_clic.sv rtl/soc/vajra_keccak.sv rtl/soc/vajra_trng.sv \
-  rtl/soc/vajra_gpio.sv rtl/soc/vajra_pwm.sv rtl/soc/vajra_wdt.sv rtl/soc/vajra_spi.sv \
-  rtl/soc/vajra_soc.sv rtl/core/vajra_assertions.sv tb/tb_vajra.sv > "$OUT/iverilog.log" 2>&1; then
-  cat "$OUT/iverilog.log"; echo "ARCH: testbench compile error"; exit 1
+if [ ! -x sim/tb_five_sipp_es ]; then
+  bash ./build.sh
 fi
 
 elf2hex() {   # $1 = elf, $2 = hex
@@ -156,7 +159,7 @@ for src in $all_tests; do
     printf "  %-24s FAIL (reference image conversion)\n" "$name"
     fail=$((fail+1)); failed="$failed $name"; continue; }
 
-  "$VVP" -n sim/tb_vajra_arch +IMEM="$base.ref.hex" +MAXCYC=$MAXCYC +NOVCD \
+  ./sim/tb_five_sipp_es +IMEM="$base.ref.hex" +MAXCYC=$MAXCYC +NOVCD \
          +SIGDUMP="$base.sig" +SIGBEGIN="$sigb" +SIGEND="$sige" > "$base.ref.log" 2>&1
   th=$(sed -n 's/.*tohost write: 0x\([0-9a-fA-F]*\).*/\1/p' "$base.ref.log" | head -1)
   if [ "$th" != "00000001" ] || [ ! -s "$base.sig" ]; then
@@ -180,7 +183,7 @@ for src in $all_tests; do
     printf "  %-24s FAIL (image conversion)\n" "$name"
     fail=$((fail+1)); failed="$failed $name"; continue; }
 
-  "$VVP" -n sim/tb_vajra_arch +IMEM="$base.hex" +MAXCYC=$MAXCYC +NOVCD > "$base.log" 2>&1
+  ./sim/tb_five_sipp_es +IMEM="$base.hex" +MAXCYC=$MAXCYC +NOVCD > "$base.log" 2>&1
   th=$(sed -n 's/.*tohost write: 0x\([0-9a-fA-F]*\).*/\1/p' "$base.log" | head -1)
   summary=$(grep -ao 'RVCP-SUMMARY: TEST [A-Z]*' "$base.log" | head -1)
 

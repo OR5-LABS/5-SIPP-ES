@@ -1,4 +1,4 @@
 plugin -i slang
-read_slang --top vajra_soc rtl/core/vajra_pkg.sv rtl/core/vajra_alu.sv rtl/core/vajra_regfile.sv rtl/core/vajra_decode.sv rtl/core/vajra_compress.sv rtl/core/vajra_hazard.sv rtl/core/vajra_pmp.sv rtl/core/vajra_csr.sv rtl/core/vajra_core.sv rtl/soc/vajra_bram.sv rtl/soc/vajra_uart.sv rtl/soc/vajra_clint.sv rtl/soc/vajra_plic.sv rtl/soc/vajra_keccak.sv rtl/soc/vajra_trng.sv rtl/soc/vajra_soc.sv
-synth_xilinx -family xc7 -top vajra_soc -flatten
+read_slang --top five_sipp_es_soc rtl/core/five_sipp_es_pkg.sv rtl/core/five_sipp_es_alu.sv rtl/core/five_sipp_es_regfile.sv rtl/core/five_sipp_es_decode.sv rtl/core/five_sipp_es_compress.sv rtl/core/five_sipp_es_hazard.sv rtl/core/five_sipp_es_pmp.sv rtl/core/five_sipp_es_csr.sv rtl/core/five_sipp_es_core.sv rtl/soc/five_sipp_es_bram.sv rtl/soc/five_sipp_es_uart.sv rtl/soc/five_sipp_es_clint.sv rtl/soc/five_sipp_es_plic.sv rtl/soc/five_sipp_es_keccak.sv rtl/soc/five_sipp_es_trng.sv rtl/soc/five_sipp_es_soc.sv
+synth_xilinx -family xc7 -top five_sipp_es_soc -flatten
 stat -tech xilinx

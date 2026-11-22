@@ -1,4 +1,4 @@
-"""Hand-assemble an RV32IMAC timer-interrupt + WFI test for Vajra.
+"""Hand-assemble an RV32IMAC timer-interrupt + WFI test for 5-SIPP-ES.
 
 Positive test (default, writes irq.hex):
   1. mtvec  = HANDLER

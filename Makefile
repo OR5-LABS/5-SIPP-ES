@@ -1,75 +1,54 @@
 # ============================================================================
-# vajra/Makefile — build & run the vajra SoC under Icarus Verilog
+# 5-SIPP-ES Top-Level Makefile (formerly 5-SIPP-ES, RV32IMAC Microcontroller SoC)
 # ============================================================================
 
-# Allow Icarus paths under Windows that are typically not on $PATH for Make
-IVERILOG ?= iverilog
-VVP      ?= vvp
+SHELL := /usr/bin/env bash
+PYTHON ?= python3
 
-RTL_CORE := rtl/core
-RTL_SOC  := rtl/soc
-TB_DIR   := tb
-# (not "sim": that name is the phony target below)
-SIM_DIR  := build/make-sim
-PROGS    := programs
-
-PKG       := $(RTL_CORE)/vajra_pkg.sv
-
-CORE_SRCS := $(PKG) \
-             $(RTL_CORE)/vajra_alu.sv \
-             $(RTL_CORE)/vajra_regfile.sv \
-             $(RTL_CORE)/vajra_decode.sv \
-             $(RTL_CORE)/vajra_compress.sv \
-             $(RTL_CORE)/vajra_hazard.sv \
-             $(RTL_CORE)/vajra_pmp.sv \
-             $(RTL_CORE)/vajra_csr.sv \
-             $(RTL_CORE)/vajra_core.sv
-
-SOC_SRCS  := $(RTL_SOC)/vajra_bram.sv \
-             $(RTL_SOC)/vajra_uart.sv \
-             $(RTL_SOC)/vajra_clint.sv \
-             $(RTL_SOC)/vajra_plic.sv \
-             $(RTL_SOC)/vajra_clic.sv \
-             $(RTL_SOC)/vajra_keccak.sv \
-             $(RTL_SOC)/vajra_trng.sv \
-             $(RTL_SOC)/vajra_gpio.sv \
-             $(RTL_SOC)/vajra_pwm.sv \
-             $(RTL_SOC)/vajra_wdt.sv \
-             $(RTL_SOC)/vajra_spi.sv \
-             $(RTL_SOC)/vajra_soc.sv
-
-TB_SRCS   := $(RTL_CORE)/vajra_assertions.sv $(TB_DIR)/tb_vajra.sv
-
-ALL_SRCS  := $(CORE_SRCS) $(SOC_SRCS) $(TB_SRCS)
-
-SIM_OUT   := $(SIM_DIR)/tb_vajra
-IMEM      ?= $(PROGS)/build/smoke.hex
-
-.PHONY: all sim build clean
+.PHONY: all sim bench coremark dhrystone test isa rvc arch clean distclean help
 
 all: sim
 
-$(PROGS)/build/smoke.hex: $(PROGS)/build_smoke.py | $(PROGS)/build
-	python $<
+sim:
+	./build.sh sim
 
-$(PROGS)/build:
-	mkdir -p $@
+bench: coremark dhrystone
 
-$(SIM_DIR):
-	mkdir -p $@
+coremark:
+	cd coremark && ./run_coremark.sh
 
-$(SIM_OUT): $(ALL_SRCS) | $(SIM_DIR)
-	$(IVERILOG) -g2012 \
-	            -I $(RTL_CORE) -I $(RTL_SOC) \
-	            -o $@ $(ALL_SRCS)
+dhrystone:
+	cd dhrystone && ./run_dhrystone.sh
 
-build: $(SIM_OUT) $(PROGS)/build/smoke.hex
+isa:
+	./run_isa.sh
 
-# The testbench always ends with $$finish (exit 0), so check the log: the
-# target fails unless the PASS line is present and no assertion fired.
-sim: build
-	$(VVP) $(SIM_OUT) +IMEM=$(IMEM) | tee $(SIM_DIR)/sim.log
-	@grep -q '^\[TB\] PASS' $(SIM_DIR)/sim.log && ! grep -q '^ERROR' $(SIM_DIR)/sim.log
+rvc:
+	./run_isa_rvc.sh
+	./run_rvc_directed.sh
+
+arch:
+	./run_arch_test.sh
+
+test: sim bench isa rvc arch
+	./run_tests.sh
 
 clean:
-	rm -rf $(SIM_DIR) $(PROGS)/build *.vcd
+	./build.sh clean
+	rm -rf sim build/make-sim *.vcd coremark/src/coremark_sim.log dhrystone/src/dhrystone_sim.log
+
+distclean: clean
+	rm -rf build/
+
+help:
+	@echo "5-SIPP-ES SoC Build System (Verilator 5.0+)"
+	@echo "Targets:"
+	@echo "  make sim        - Build Verilator simulator and run 16-test SoC gate"
+	@echo "  make bench      - Run CoreMark and Dhrystone 2.1 benchmarks"
+	@echo "  make coremark   - Run CoreMark benchmark"
+	@echo "  make dhrystone  - Run Dhrystone 2.1 benchmark"
+	@echo "  make isa        - Run official riscv-tests ISA suite (RV32IMAC_Zicsr_Zbb)"
+	@echo "  make rvc        - Run RVC stress suite and directed tests"
+	@echo "  make arch       - Run official riscv-arch-test Zcb compliance suite"
+	@echo "  make test       - Run all test suites and regressions via run_tests.sh"
+	@echo "  make clean      - Remove build and simulation artifacts"

@@ -1,4 +1,4 @@
-"""GPIO directed test for Vajra (loopback: gpio_out -> gpio_in in the SoC).
+"""GPIO directed test for 5-SIPP-ES (loopback: gpio_out -> gpio_in in the SoC).
 
 Positive (gpio.hex):
   1. DIR = 0xFF (all pins outputs)

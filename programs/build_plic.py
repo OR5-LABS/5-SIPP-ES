@@ -1,4 +1,4 @@
-"""Hand-assemble an RV32IMAC PLIC external-interrupt test for Vajra.
+"""Hand-assemble an RV32IMAC PLIC external-interrupt test for 5-SIPP-ES.
 
 The SoC exposes a software IRQ-inject register at 0x2000_2000: writing bit k
 pulses PLIC source id (k+3) for one cycle, which the PLIC's sticky pending latch
