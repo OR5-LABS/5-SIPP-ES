@@ -1,16 +1,16 @@
-// riscv_test.h -- physical-memory, single-core test environment for Vajra.
+// riscv_test.h -- physical-memory, single-core test environment for 5-SIPP-ES.
 //
 // Follows the structure of the official riscv-test-env "p" environment
 // (reset_vector -> trap_vector -> write_tohost, PASS/FAIL via ECALL, optional
 // mtvec_handler / stvec_handler hooks, RVTEST_RV32{U,M,S} privilege set-up).
-// Vajra-specific adaptations:
-//   * code and data are linked at 0x0000_0000 (Vajra IRAM, see link.ld);
+// 5-SIPP-ES-specific adaptations:
+//   * code and data are linked at 0x0000_0000 (5-SIPP-ES IRAM, see link.ld);
 //   * the .tohost section is placed at 0x2000_0000, the SoC tohost register
-//     watched by tb/tb_vajra.sv (1 = PASS, (TESTNUM<<1)|1 = FAIL);
-//   * INIT_RNMI is omitted (Vajra has no Smrnmi).
+//     watched by tb/tb_five_sipp_es.sv (1 = PASS, (TESTNUM<<1)|1 = FAIL);
+//   * INIT_RNMI is omitted (5-SIPP-ES has no Smrnmi).
 // See ../LICENSE for the riscv-tests license.
-#ifndef _ENV_VAJRA_PHYSICAL_SINGLE_CORE_H
-#define _ENV_VAJRA_PHYSICAL_SINGLE_CORE_H
+#ifndef _ENV_FIVE_SIPP_ES_PHYSICAL_SINGLE_CORE_H
+#define _ENV_FIVE_SIPP_ES_PHYSICAL_SINGLE_CORE_H
 
 #include "encoding.h"
 

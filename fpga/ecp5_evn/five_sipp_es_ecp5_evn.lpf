@@ -1,0 +1,37 @@
+# ============================================================================
+# five_sipp_es_ecp5_evn.lpf — Lattice ECP5-5G Evaluation Board (LFE5UM5G-85F-8BG381C)
+# physical constraints.
+# ============================================================================
+
+# 12 MHz osc
+LOCATE COMP "CLK12"     SITE "A10";
+IOBUF  PORT "CLK12"     IO_TYPE=LVCMOS33;
+FREQUENCY PORT "CLK12"  12.0 MHz;
+
+# Reset push button (active low)
+LOCATE COMP "BTN_RESET" SITE "G2";
+IOBUF  PORT "BTN_RESET" IO_TYPE=LVCMOS33 PULLMODE=UP;
+
+# 8 user LEDs (red)
+LOCATE COMP "LED[0]"    SITE "A13";
+LOCATE COMP "LED[1]"    SITE "A12";
+LOCATE COMP "LED[2]"    SITE "B19";
+LOCATE COMP "LED[3]"    SITE "A18";
+LOCATE COMP "LED[4]"    SITE "B18";
+LOCATE COMP "LED[5]"    SITE "C17";
+LOCATE COMP "LED[6]"    SITE "A17";
+LOCATE COMP "LED[7]"    SITE "G14";
+IOBUF  PORT "LED[0]" IO_TYPE=LVCMOS25;
+IOBUF  PORT "LED[1]" IO_TYPE=LVCMOS25;
+IOBUF  PORT "LED[2]" IO_TYPE=LVCMOS25;
+IOBUF  PORT "LED[3]" IO_TYPE=LVCMOS25;
+IOBUF  PORT "LED[4]" IO_TYPE=LVCMOS25;
+IOBUF  PORT "LED[5]" IO_TYPE=LVCMOS25;
+IOBUF  PORT "LED[6]" IO_TYPE=LVCMOS25;
+IOBUF  PORT "LED[7]" IO_TYPE=LVCMOS25;
+
+# UART (FTDI bridge)
+LOCATE COMP "UART_RX"   SITE "P2";
+LOCATE COMP "UART_TX"   SITE "P3";
+IOBUF  PORT "UART_RX" IO_TYPE=LVCMOS33;
+IOBUF  PORT "UART_TX" IO_TYPE=LVCMOS33;

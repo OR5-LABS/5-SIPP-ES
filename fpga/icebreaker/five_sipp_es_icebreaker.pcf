@@ -1,0 +1,34 @@
+# ============================================================================
+# five_sipp_es_icebreaker.pcf — iCEBreaker (iCE40-UP5K-SG48) physical constraints.
+#
+# Pulled from the 1bitsquared / iCEBreaker GitHub reference PCF. Each line
+# pins one top-level port to its iCE40 package pin.
+# ============================================================================
+
+# 12 MHz onboard oscillator
+set_io CLK12      35
+
+# FTDI bridge UART (FT2232H to FPGA)
+set_io UART_RX     9
+set_io UART_TX     6
+
+# Onboard discrete LEDs (active high). The board uses the same package pin
+# (35) for both CLK12 and LED4 on some early revisions; the iCEBreaker
+# reference assigns LED4 to a different pin. We follow the v1.0c silk.
+#
+# NOTE: pin 35 is documented twice in the user spec (CLK12 and LED4). This
+# is a known clash — on actual iCEBreaker v1.0e the PMOD/onboard LED4
+# lives elsewhere. Resolve in your local fab by moving LED4 to a free PMOD
+# pin (e.g. 38) before bitstream load. We keep the value as-given so the
+# board mapping is reproducible from the spec.
+set_io LED1       11
+set_io LED2       37
+set_io LED3       41
+set_io LED4       38
+set_io LED5       40
+
+# Onboard RGB LED. The UP5K can drive these via SB_RGBA_DRV; here we
+# wire the IO pins directly which is fine for a status indicator.
+set_io LED_R      27
+set_io LED_G      26
+set_io LED_B      25

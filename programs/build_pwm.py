@@ -1,4 +1,4 @@
-"""PWM / general-timer directed test for Vajra.
+"""PWM / general-timer directed test for 5-SIPP-ES.
 
 The PWM peripheral has a prescaler + up-counter that wraps at PERIOD, setting a
 sticky STATUS.match (period-rollover) flag and asserting a level interrupt when

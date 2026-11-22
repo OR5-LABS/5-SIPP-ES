@@ -1,5 +1,5 @@
 /* ============================================================================
- * main.c — Real FreeRTOS preemptive-multitasking demo on the Vajra RV32IMAC MCU.
+ * main.c — Real FreeRTOS preemptive-multitasking demo on the 5-SIPP-ES RV32IMAC MCU.
  *
  * Two tasks run concurrently under PREEMPTIVE CLINT-timer ticks:
  *
@@ -29,7 +29,7 @@
 #include "task.h"
 #include "queue.h"
 #include "semphr.h"
-#include "vajra_bsp.h"
+#include "five_sipp_es_bsp.h"
 
 #define N_ITEMS        12u          /* how many values to exchange */
 #define QUEUE_LEN      4            /* queue holds up to 4 in flight */
@@ -150,7 +150,7 @@ int main(void)
 {
     bsp_gpio_init_out(GPIO_HEARTBEAT);
 
-    bsp_puts("\n=== Vajra FreeRTOS ");
+    bsp_puts("\n=== 5-SIPP-ES FreeRTOS ");
     bsp_puts(tskKERNEL_VERSION_NUMBER);
     bsp_puts(" preemptive demo ===\n");
 

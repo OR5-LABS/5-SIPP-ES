@@ -1,4 +1,4 @@
-# build.ps1 — Build & run the Vajra SoC on Windows (Icarus Verilog 12+)
+# build.ps1 — Build & run the 5-SIPP-ES SoC on Windows (Icarus Verilog 12+)
 # Usage:  .\build.ps1            -> build and simulate
 #         .\build.ps1 trace      -> build and simulate with +TRACE=1
 #         .\build.ps1 clean      -> delete build artifacts
@@ -29,40 +29,40 @@ if ($LASTEXITCODE -ne 0) { throw "build_smoke.py failed" }
 
 # Source list (order matters: package first)
 $srcs = @(
-    "rtl\core\vajra_pkg.sv",
-    "rtl\core\vajra_alu.sv",
-    "rtl\core\vajra_regfile.sv",
-    "rtl\core\vajra_decode.sv",
-    "rtl\core\vajra_compress.sv",
-    "rtl\core\vajra_hazard.sv",
-    "rtl\core\vajra_pmp.sv",
-    "rtl\core\vajra_csr.sv",
-    "rtl\core\vajra_core.sv",
-    "rtl\soc\vajra_bram.sv",
-    "rtl\soc\vajra_uart.sv",
-    "rtl\soc\vajra_clint.sv",
-    "rtl\soc\vajra_plic.sv",
-    "rtl\soc\vajra_clic.sv",
-    "rtl\soc\vajra_keccak.sv",
-    "rtl\soc\vajra_trng.sv",
-    "rtl\soc\vajra_gpio.sv",
-    "rtl\soc\vajra_pwm.sv",
-    "rtl\soc\vajra_wdt.sv",
-    "rtl\soc\vajra_spi.sv",
-    "rtl\soc\vajra_soc.sv",
-    "rtl\core\vajra_assertions.sv",
-    "tb\tb_vajra.sv"
+    "rtl\core\five_sipp_es_pkg.sv",
+    "rtl\core\five_sipp_es_alu.sv",
+    "rtl\core\five_sipp_es_regfile.sv",
+    "rtl\core\five_sipp_es_decode.sv",
+    "rtl\core\five_sipp_es_compress.sv",
+    "rtl\core\five_sipp_es_hazard.sv",
+    "rtl\core\five_sipp_es_pmp.sv",
+    "rtl\core\five_sipp_es_csr.sv",
+    "rtl\core\five_sipp_es_core.sv",
+    "rtl\soc\five_sipp_es_bram.sv",
+    "rtl\soc\five_sipp_es_uart.sv",
+    "rtl\soc\five_sipp_es_clint.sv",
+    "rtl\soc\five_sipp_es_plic.sv",
+    "rtl\soc\five_sipp_es_clic.sv",
+    "rtl\soc\five_sipp_es_keccak.sv",
+    "rtl\soc\five_sipp_es_trng.sv",
+    "rtl\soc\five_sipp_es_gpio.sv",
+    "rtl\soc\five_sipp_es_pwm.sv",
+    "rtl\soc\five_sipp_es_wdt.sv",
+    "rtl\soc\five_sipp_es_spi.sv",
+    "rtl\soc\five_sipp_es_soc.sv",
+    "rtl\core\five_sipp_es_assertions.sv",
+    "tb\tb_five_sipp_es.sv"
 )
 
 Write-Host "Compiling with Icarus Verilog..."
-& $IVL -g2012 -I rtl\core -I rtl\soc -o sim\tb_vajra @srcs
+& $IVL -g2012 -I rtl\core -I rtl\soc -o sim\tb_five_sipp_es @srcs
 if ($LASTEXITCODE -ne 0) { throw "iverilog failed" }
 
 Write-Host "Running simulation..."
 $plusargs = @("+IMEM=programs\build\smoke.hex")
 if ($Action -eq "trace") { $plusargs += "+TRACE=1" }
 
-$log = & $VVP sim\tb_vajra @plusargs 2>&1 | ForEach-Object { "$_" }
+$log = & $VVP sim\tb_five_sipp_es @plusargs 2>&1 | ForEach-Object { "$_" }
 $log | Write-Host
 # The testbench ends with $finish (exit 0) whatever the verdict, so check the
 # log: require the PASS line and no assertion error ("ERROR:" from $error).

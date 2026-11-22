@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Build & run Vajra (RV32IMAC) under Icarus Verilog.
+# Build & run 5-SIPP-ES (RV32IMAC) under Verilator.
 #   Usage: ./build.sh [sim|clean]
 #
 # Default run compiles the SoC once, then runs the full self-checking gate:
@@ -26,69 +26,90 @@
 #  16. SPI neg en-gate       expect 2  (enable=0 -> no transfer -> RX mismatch)
 #
 # Each program writes the standard riscv-tests tohost handshake at 0x2000_0000:
-# value 1 = internal PASS, value 2 = internal FAIL.  For the two negative
-# controls the *gated* outcome (value 2) is the expected/correct result — it
-# proves the interrupt enable really gates the trap — so this script inverts
-# the check for those cases.  Any deviation from the expected sentinel, a
-# missing handshake (timeout/halt) or an assertion error fails the whole gate
-# (exit 1).
+# value 1 = internal PASS, value 2 = internal FAIL.
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")"
-IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
 
-if [[ "${1:-sim}" == "clean" ]]; then rm -rf sim programs/build *.vcd; echo Cleaned; exit 0; fi
+PYTHON="${PYTHON:-python3}"
+
+if [[ "${1:-sim}" == "clean" ]]; then
+  rm -rf sim programs/build *.vcd build/isa-* build/arch-test
+  echo Cleaned
+  exit 0
+fi
+
 mkdir -p sim programs/build
 
 # ---- assemble all test images --------------------------------------------
-python programs/build_smoke.py
-python programs/build_irq.py  pos
-python programs/build_irq.py  neg
-python programs/build_plic.py pos
-python programs/build_plic.py neg
-python programs/build_clic.py pos
-python programs/build_clic.py nopre
-python programs/build_clic.py noen
-python programs/build_gpio.py pos
-python programs/build_gpio.py neg
-python programs/build_pwm.py  pos
-python programs/build_pwm.py  neg
-python programs/build_wdt.py  pos
-python programs/build_wdt.py  neg
-python programs/build_spi.py  pos
-python programs/build_spi.py  neg
+"$PYTHON" programs/build_smoke.py
+"$PYTHON" programs/build_irq.py  pos
+"$PYTHON" programs/build_irq.py  neg
+"$PYTHON" programs/build_plic.py pos
+"$PYTHON" programs/build_plic.py neg
+"$PYTHON" programs/build_clic.py pos
+"$PYTHON" programs/build_clic.py nopre
+"$PYTHON" programs/build_clic.py noen
+"$PYTHON" programs/build_gpio.py pos
+"$PYTHON" programs/build_gpio.py neg
+"$PYTHON" programs/build_pwm.py  pos
+"$PYTHON" programs/build_pwm.py  neg
+"$PYTHON" programs/build_wdt.py  pos
+"$PYTHON" programs/build_wdt.py  neg
+"$PYTHON" programs/build_spi.py  pos
+"$PYTHON" programs/build_spi.py  neg
 
-# ---- compile the SoC + testbench once ------------------------------------
-"$IVL" -g2012 -I rtl/core -I rtl/soc -o sim/tb_vajra \
-  rtl/core/vajra_pkg.sv rtl/core/vajra_alu.sv rtl/core/vajra_regfile.sv \
-  rtl/core/vajra_decode.sv rtl/core/vajra_compress.sv rtl/core/vajra_hazard.sv \
-  rtl/core/vajra_pmp.sv rtl/core/vajra_csr.sv rtl/core/vajra_core.sv \
-  rtl/soc/vajra_bram.sv rtl/soc/vajra_uart.sv rtl/soc/vajra_clint.sv \
-  rtl/soc/vajra_plic.sv rtl/soc/vajra_clic.sv rtl/soc/vajra_keccak.sv rtl/soc/vajra_trng.sv \
-  rtl/soc/vajra_gpio.sv rtl/soc/vajra_pwm.sv rtl/soc/vajra_wdt.sv rtl/soc/vajra_spi.sv \
-  rtl/soc/vajra_soc.sv rtl/core/vajra_assertions.sv tb/tb_vajra.sv
+# ---- compile the SoC + testbench once with Verilator ---------------------
+if [ ! -f sim/tb_five_sipp_es ] || [ -n "$(find rtl/ tb/ -newer sim/tb_five_sipp_es 2>/dev/null)" ]; then
+  verilator --binary -j 0 \
+    -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-UNOPTFLAT -Wno-LATCH -Wno-TIMESCALEMOD -Wno-MULTIDRIVEN \
+    -Irtl/core -Irtl/soc \
+    rtl/core/five_sipp_es_pkg.sv \
+    rtl/core/five_sipp_es_alu.sv \
+    rtl/core/five_sipp_es_regfile.sv \
+    rtl/core/five_sipp_es_decode.sv \
+    rtl/core/five_sipp_es_compress.sv \
+    rtl/core/five_sipp_es_hazard.sv \
+    rtl/core/five_sipp_es_pmp.sv \
+    rtl/core/five_sipp_es_csr.sv \
+    rtl/core/five_sipp_es_core.sv \
+    rtl/soc/five_sipp_es_bram.sv \
+    rtl/soc/five_sipp_es_uart.sv \
+    rtl/soc/five_sipp_es_clint.sv \
+    rtl/soc/five_sipp_es_plic.sv \
+    rtl/soc/five_sipp_es_clic.sv \
+    rtl/soc/five_sipp_es_keccak.sv \
+    rtl/soc/five_sipp_es_trng.sv \
+    rtl/soc/five_sipp_es_gpio.sv \
+    rtl/soc/five_sipp_es_pwm.sv \
+    rtl/soc/five_sipp_es_wdt.sv \
+    rtl/soc/five_sipp_es_spi.sv \
+    rtl/soc/five_sipp_es_soc.sv \
+    rtl/core/five_sipp_es_assertions.sv \
+    tb/tb_five_sipp_es.sv \
+    --top-module tb_five_sipp_es \
+    --prefix Vtb_five_sipp_es \
+    -Mdir sim \
+    -o tb_five_sipp_es
+fi
 
 # ---- run one image, check its tohost sentinel ----------------------------
-# args: <label> <hexfile> <expected_tohost>
 FAILS=0
 run_test() {
   local label="$1" hex="$2" want="$3"
   local log got
-  log="$("$VVP" sim/tb_vajra +IMEM="$hex" 2>&1 || true)"
+  log="$(./sim/tb_five_sipp_es +IMEM="$hex" +NOVCD 2>&1 || true)"
   got="$(printf '%s\n' "$log" | sed -n 's/.*tohost write: 0x\([0-9a-fA-F]*\).*/\1/p' | head -1)"
   if [[ -z "$got" ]]; then
     echo "[GATE] $label : FAIL (no tohost handshake — timeout/halt)"
     FAILS=$((FAILS+1)); return
   fi
-  # A protocol assertion (rtl/core/vajra_assertions.sv, $error -> "ERROR:")
-  # fails the test even when the tohost sentinel is right.
   local err
   err="$(printf '%s\n' "$log" | grep -m1 '^ERROR' || true)"
   if [[ -n "$err" ]]; then
     echo "[GATE] $label : FAIL (assertion: $err)"
     FAILS=$((FAILS+1)); return
   fi
-  # normalise to decimal for compare
   local gotd=$((16#$got))
   if [[ "$gotd" == "$want" ]]; then
     echo "[GATE] $label : PASS (tohost=$gotd, expected $want)"
@@ -98,7 +119,7 @@ run_test() {
   fi
 }
 
-echo "==================== Vajra default gate ===================="
+echo "==================== 5-SIPP-ES default gate ===================="
 run_test "smoke              " programs/build/smoke.hex    1
 run_test "timer-IRQ/WFI      " programs/build/irq.hex      1
 run_test "timer-IRQ neg-gate " programs/build/irq_neg.hex  2

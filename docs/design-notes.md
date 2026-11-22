@@ -1,10 +1,10 @@
-# Vajra — Quantum-Safe, AI-Native RV32IMAC SoC in SystemVerilog
+# 5-SIPP-ES — Quantum-Safe, AI-Native RV32IMAC SoC in SystemVerilog
 
 An independent SystemVerilog implementation that mirrors the feature set of
 the Python [`enhanced/`](../enhanced) core, with post-quantum and AI
 extensions baked in. Hardened for FPGA bring-up and tape-out preparation.
 
-| Layer         | Vajra                                                          |
+| Layer         | 5-SIPP-ES                                                          |
 |---------------|----------------------------------------------------------------|
 | **ISA**       | RV32IMAC (M-ext, RVC decoder) + custom DOT8                    |
 | **Privilege** | M + S + U                                                      |
@@ -27,7 +27,7 @@ extensions baked in. Hardened for FPGA bring-up and tape-out preparation.
   exposes a runtime `baud_div` register, signals TX and RX interrupts
   to the PLIC, and keeps the simulation `$write` hook for testbench
   trace continuity.
-- **Parameterized SoC**: `vajra_soc` now accepts `CLK_HZ`, `UART_BAUD`,
+- **Parameterized SoC**: `five_sipp_es_soc` now accepts `CLK_HZ`, `UART_BAUD`,
   `IRAM_WORDS`, `DRAM_WORDS` so FPGA tops can right-size for the target
   device without forking the SoC.
 - **FPGA top-level wrappers + constraints** for Digilent Nexys A7-100T,
@@ -47,12 +47,12 @@ extensions baked in. Hardened for FPGA bring-up and tape-out preparation.
 
 ## Quantum-safe layer
 
-- [vajra_keccak.sv](rtl/soc/vajra_keccak.sv) — Keccak-f[1600] permutation
+- [five_sipp_es_keccak.sv](rtl/soc/five_sipp_es_keccak.sv) — Keccak-f[1600] permutation
   (1 round / cycle, 24 cycles per call). Underlies SHA3, SHAKE128/256
   and every NIST PQC finalist (Kyber, Dilithium, SPHINCS+, FALCON). The
   testbench verifies it against the standard `Keccak-f[1600](0)` lane-0
   test vector `0xF1258F7F_40E1DDE7`.
-- [vajra_trng.sv](rtl/soc/vajra_trng.sv) — entropy source (simulation:
+- [five_sipp_es_trng.sv](rtl/soc/five_sipp_es_trng.sv) — entropy source (simulation:
   LFSR; production: replace with ring-oscillator sampler). Used to seed
   PQC key generation.
 
@@ -67,18 +67,18 @@ DOT8 rd, rs1, rs2     funct7=0000000, funct3=000, opcode=0001011 (CUSTOM-0)
 `rd = sum_i (sext8(rs1[i]) * sext8(rs2[i]))` for i = 0..3.  It computes a
 signed int8×4 dot product in a single cycle — the lowest-level primitive
 for INT8-quantized neural-network inference. Implemented combinationally
-in [vajra_alu.sv](rtl/core/vajra_alu.sv) as `ALU_DOT8` and decoded by
-[vajra_decode.sv](rtl/core/vajra_decode.sv).
+in [five_sipp_es_alu.sv](rtl/core/five_sipp_es_alu.sv) as `ALU_DOT8` and decoded by
+[five_sipp_es_decode.sv](rtl/core/five_sipp_es_decode.sv).
 
 ## Layout
 
 ```
 vajra/
 ├── rtl/
-│   ├── core/    vajra_pkg.sv, alu, regfile, decode, compress, hazard,
+│   ├── core/    five_sipp_es_pkg.sv, alu, regfile, decode, compress, hazard,
 │   │           pmp, csr, core, assertions
 │   └── soc/    bram, uart, clint, plic, keccak, trng, soc top
-├── tb/         tb_vajra.sv — self-checking smoke tb (binds assertions)
+├── tb/         tb_five_sipp_es.sv — self-checking smoke tb (binds assertions)
 ├── fpga/       nexys_a7/, icebreaker/, ecp5_evn/ — top wrappers + constraints
 ├── programs/   build_smoke.py — hand-assembled .hex program
 ├── Makefile, build.ps1
@@ -157,7 +157,7 @@ banner via `$write` (sim) or the synthesizable TX path (silicon).
 
 ## Relationship to other cores in the repo
 
-Vajra is an **independent SystemVerilog** core. It is not a translation of:
+5-SIPP-ES is an **independent SystemVerilog** core. It is not a translation of:
 - the BSV E-class / C-class in [`../shakti_ref/`](../shakti_ref/)
 - the Python `enhanced/` core in [`../enhanced/`](../enhanced/)
 - the SystemVerilog `rtl/` (M-mode only) in [`../rtl/`](../rtl/)
@@ -172,8 +172,8 @@ NEORV32, Rocket, CVA6, BOOM, Hummingbird, SHAKTI, Snitch, Kronos, see
 
 ## Known limitations
 
-- MUL/DIV are single-cycle (combinational) in vajra_alu — see
-  `vajra_alu.sv`. A multi-cycle iterative unit (the one trishul ships)
+- MUL/DIV are single-cycle (combinational) in five_sipp_es_alu — see
+  `five_sipp_es_alu.sv`. A multi-cycle iterative unit (the one trishul ships)
   is a drop-in replacement.
 - Instruction-fetch PMP is not enforced (only data accesses are checked).
 - One known X-propagation path through the WB stage on the first load

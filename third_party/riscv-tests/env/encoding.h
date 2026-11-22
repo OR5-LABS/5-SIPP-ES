@@ -1,9 +1,9 @@
 // encoding.h -- the subset of the riscv-tests / riscv-test-env encoding.h
-// constants used by the rv32ui/um/ua/uc/mi/si suites run on Vajra.
+// constants used by the rv32ui/um/ua/uc/mi/si suites run on 5-SIPP-ES.
 // Values follow the RISC-V privileged specification (see LICENSE in the
 // parent directory for the riscv-tests license).
-#ifndef VAJRA_RISCV_ENCODING_H
-#define VAJRA_RISCV_ENCODING_H
+#ifndef FIVE_SIPP_ES_RISCV_ENCODING_H
+#define FIVE_SIPP_ES_RISCV_ENCODING_H
 
 #define MSTATUS_SIE         0x00000002
 #define MSTATUS_MIE         0x00000008
@@ -88,7 +88,7 @@
 #define RISCV_PGSHIFT 12
 #define RISCV_PGSIZE  (1 << RISCV_PGSHIFT)
 
-// Vajra IRAM (code + test data) starts at 0; used only by the skipped
+// 5-SIPP-ES IRAM (code + test data) starts at 0; used only by the skipped
 // virtual-memory test (rv32si/dirty), kept so every suite file preprocesses.
 #define DRAM_BASE 0x00000000
 
