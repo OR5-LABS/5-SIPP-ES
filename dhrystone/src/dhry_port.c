@@ -17,6 +17,8 @@
 void uart_putc(char c)
 {
     volatile uint32_t *uart = (volatile uint32_t *)UART_BASE;
+    while ((*uart) & 1u)
+        ;
     *uart = (uint32_t)(unsigned char)c;
 }
 
