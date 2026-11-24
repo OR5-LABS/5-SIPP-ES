@@ -62,16 +62,11 @@
 
 ## Resource Utilization
 
-Synthesized with **Yosys** and implemented targeting the **Xilinx Artix-7 100T** FPGA (`xc7a100tcsg324-1`) on the Digilent Arty A7 evaluation board.
+Synthesized and implemented with **AMD Vivado** targeting the **Digilent Arty A7-100T** FPGA (`xc7a100tcsg324-1`).
 
-| Configuration / Component | Slice LUTs | Registers (FF) | DSP48E1 | BRAM (36Kb) | Target Platform |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| 5-SIPP-ES Core (RV32IMAC_Zbb_Zcb + M/S/U + PMP) | ~6,200 | ~2,100 | 4 | 0 | — |
-| Keccak-f[1600] Accelerator | ~2,400 | ~1,600 | 0 | 0 | — |
-| Full Evaluation SoC (Core + CLIC + PLIC + Peripherals + 64KB SRAM) | ~9,800 | ~4,200 | 4 | 16 | Digilent Arty A7 |
-
----
-
+| Component / Target | Slice LUTs | Logic LUTs | Memory LUTs | Registers (FF) | DSP48E1 | Block RAM | LUT Utilization |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **5-SIPP-ES Core (OOC)** | **12,580** | 12,532 | 48 | **1,850** | **12** | **0** | **19.8%** |
 ## Benchmark Metrics
 
 Measured in cycle-accurate Verilator bare-metal simulation compiled with `riscv-none-elf-gcc -O2 -march=rv32imac_zicsr -mabi=ilp32`.
