@@ -1,6 +1,6 @@
 // ============================================================================
 // five_sipp_es_assertions.sv  --  Safety / ISA-protocol assertions for five_sipp_es_core.
-// Mirror of trishul_assertions.sv adapted for the RV32 datapath.
+// Mirror of five_sipp_af_assertions.sv adapted for the RV32 datapath.
 // ============================================================================
 
 `default_nettype none
