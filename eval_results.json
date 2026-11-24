@@ -1,0 +1,88 @@
+{
+  "core": "5-SIPP-ES",
+  "description": "32-bit microcontroller SoC with RV32IMAC core, advanced interrupts, and hardware security",
+  "verification_status": "PASS",
+  "regression": {
+    "all_passed": true,
+    "targets": [
+      {
+        "target": "build.sh",
+        "exit_code": 0,
+        "pass_lines": 16,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_arch_test.sh",
+        "exit_code": 0,
+        "pass_lines": 1,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_isa.sh",
+        "exit_code": 0,
+        "pass_lines": 99,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_isa_rvc.sh",
+        "exit_code": 0,
+        "pass_lines": 99,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_rvc_directed.sh",
+        "exit_code": 0,
+        "pass_lines": 1,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      }
+    ]
+  },
+  "coremark": {
+    "iterations": 10,
+    "total_cycles": 4937893,
+    "tohost_cycle": 4987934,
+    "cycles_per_iteration": 493789,
+    "coremark_per_mhz": 2.02,
+    "retired_instructions": 3147297,
+    "cpi": 1.5689,
+    "ipc": 0.6373,
+    "crc_valid": true,
+    "seedcrc": "0xe9f5",
+    "final_crc": "0xfcaf",
+    "status": "PASS"
+  },
+  "dhrystone": {
+    "runs": 1000,
+    "total_cycles": 604062,
+    "tohost_cycle": 640687,
+    "dhrystones_per_sec": 82772,
+    "dmips": 47.109,
+    "dmips_per_mhz": 0.941,
+    "retired_instructions": 330036,
+    "cpi": 1.8302,
+    "ipc": 0.5463,
+    "status": "PASS"
+  },
+  "isa": {
+    "total_tests": 101,
+    "executed": 99,
+    "passed": 99,
+    "failed": 0,
+    "skipped_count": 2,
+    "skipped_tests": [
+      {
+        "test": "rv32si/dirty",
+        "reason": "Needs Sv32 virtual memory (5-SIPP-ES has no MMU; satp is read-only zero)"
+      },
+      {
+        "test": "rv32ui/ma_data",
+        "reason": "Core traps on misaligned memory accesses (handled by software trap handler) rather than transparently in hardware"
+      }
+    ]
+  }
+}
