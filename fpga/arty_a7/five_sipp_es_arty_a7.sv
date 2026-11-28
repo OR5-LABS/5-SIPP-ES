@@ -1,6 +1,6 @@
 // ============================================================================
 // five_sipp_es_arty_a7.sv — Top wrapper for the Digilent Arty A7-100T
-// (Xilinx Artix-7 XC7A100T-1CSG324C — same die as the Nexys A7-100T).
+// (Xilinx Artix-7 XC7A100T-1CSG324C).
 //
 // Pin map (see five_sipp_es_arty_a7.xdc, from the Arty A7 master constraints):
 //   CLK100      : E3   (100 MHz oscillator)
