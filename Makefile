@@ -5,7 +5,7 @@
 SHELL := /usr/bin/env bash
 PYTHON ?= python3
 
-.PHONY: all sim bench coremark dhrystone test isa rvc arch clean distclean help
+.PHONY: all sim bench coremark dhrystone test isa rvc arch arch-zcb clean distclean help
 
 all: sim
 
@@ -28,14 +28,17 @@ rvc:
 	./run_rvc_directed.sh
 
 arch:
+	./build.sh arch
+
+arch-zcb:
 	./run_arch_test.sh
 
-test: sim bench isa rvc arch
+test: sim bench isa rvc arch arch-zcb
 	./run_tests.sh
 
 clean:
 	./build.sh clean
-	rm -rf sim build/make-sim *.vcd coremark/src/coremark_sim.log dhrystone/src/dhrystone_sim.log
+	rm -rf arch-test/build sim build/make-sim *.vcd coremark/src/coremark_sim.log dhrystone/src/dhrystone_sim.log
 
 distclean: clean
 	rm -rf build/
@@ -49,6 +52,7 @@ help:
 	@echo "  make dhrystone  - Run Dhrystone 2.1 benchmark"
 	@echo "  make isa        - Run official riscv-tests ISA suite (RV32IMAC_Zicsr_Zbb)"
 	@echo "  make rvc        - Run RVC stress suite and directed tests"
-	@echo "  make arch       - Run official riscv-arch-test Zcb compliance suite"
+	@echo "  make arch       - Run official riscv-arch-test I/M/C/privilege/Zifencei suites (upstream reference signatures)"
+	@echo "  make arch-zcb   - Run the Zcb compliance flow (self-derived reference signatures)"
 	@echo "  make test       - Run all test suites and regressions via run_tests.sh"
 	@echo "  make clean      - Remove build and simulation artifacts"

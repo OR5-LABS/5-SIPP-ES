@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
 # Build & run 5-SIPP-ES (RV32IMAC) under Verilator.
-#   Usage: ./build.sh [sim|clean]
+#   Usage: ./build.sh [sim|arch|arch-sim|clean]
 #
 # Default run compiles the SoC once, then runs the full self-checking gate:
 #   1. base smoke            expect tohost == 1 (PASS)
@@ -34,12 +34,35 @@ cd "$(dirname "$0")"
 PYTHON="${PYTHON:-python3}"
 
 if [[ "${1:-sim}" == "clean" ]]; then
-  rm -rf sim programs/build *.vcd build/isa-* build/arch-test
+  rm -rf sim programs/build *.vcd build/isa-* build/arch-test arch-test/build
   echo Cleaned
   exit 0
 fi
 
 mkdir -p sim programs/build
+
+if [[ "${1:-sim}" == "arch-sim" || "${1:-sim}" == "arch" ]]; then
+  # Official riscv-arch-test (v2.7.4) compliance: I / M / C / privilege / Zifencei.
+  # (The Zcb-only flow is run_arch_test.sh.)
+  echo "Building 5-SIPP-ES RISC-V Architectural Test simulator..."
+  verilator --binary -j 0 \
+    -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-UNOPTFLAT -Wno-LATCH -Wno-TIMESCALEMOD -Wno-MULTIDRIVEN \
+    -Irtl/core -Irtl/soc \
+    rtl/core/five_sipp_es_pkg.sv rtl/core/five_sipp_es_alu.sv rtl/core/five_sipp_es_regfile.sv \
+    rtl/core/five_sipp_es_decode.sv rtl/core/five_sipp_es_compress.sv rtl/core/five_sipp_es_hazard.sv \
+    rtl/core/five_sipp_es_pmp.sv rtl/core/five_sipp_es_csr.sv rtl/core/five_sipp_es_core.sv \
+    tb/tb_five_sipp_es_arch.sv \
+    --top-module tb_five_sipp_es_arch --prefix Vtb_five_sipp_es_arch \
+    -Mdir sim/arch_obj -o tb_five_sipp_es_arch
+  cp sim/arch_obj/tb_five_sipp_es_arch sim/tb_five_sipp_es_arch
+  if [[ "${1}" == "arch" ]]; then
+    echo "Running RISC-V Architectural Compliance Test suite..."
+    "$PYTHON" arch-test/run_arch_test.py
+    exit $?
+  fi
+  exit 0
+fi
+
 
 # ---- assemble all test images --------------------------------------------
 "$PYTHON" programs/build_smoke.py

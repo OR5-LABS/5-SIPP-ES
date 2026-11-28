@@ -561,6 +561,10 @@ module five_sipp_es_core
 
   assign id_priv = csr_priv;
 
+  // FENCE.I (Zifencei): flush younger instructions and refetch from pc+4
+  wire is_fencei = idex_valid && (idex_instr[6:0] == 7'b0001111) &&
+                   (idex_instr[14:12] == 3'b001);
+
   // Pipeline redirect
   always_comb begin
     ex_redirect = 1'b0;
@@ -587,6 +591,9 @@ module five_sipp_es_core
     end else if (idex_valid && idex_ctrl.is_branch && branch_taken) begin
       ex_redirect = 1'b1;
       ex_target   = branch_target;
+    end else if (is_fencei) begin
+      ex_redirect = 1'b1;
+      ex_target   = idex_pc + 32'd4;
     end
   end
 
