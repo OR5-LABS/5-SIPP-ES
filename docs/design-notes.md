@@ -17,7 +17,7 @@ Hardened for FPGA bring-up and tape-out preparation.
 | **PQC**       | Keccak-f[1600] permutation, hardware TRNG                      |
 | **AI**        | `DOT8 rd, rs1, rs2` — signed int8x4 dot product (1 cycle)      |
 | **SVA**       | 9 procedural assertions (PC-no-X, x0-write, redirect, traps…)  |
-| **FPGA**      | Top wrappers for Arty A7, iCEBreaker, ECP5 EVN                |
+| **FPGA**      | Top wrapper for Arty A7                                       |
 
 ## What landed in v2 (this turn)
 
@@ -29,9 +29,8 @@ Hardened for FPGA bring-up and tape-out preparation.
 - **Parameterized SoC**: `five_sipp_es_soc` now accepts `CLK_HZ`, `UART_BAUD`,
   `IRAM_WORDS`, `DRAM_WORDS` so FPGA tops can right-size for the target
   device without forking the SoC.
-- **FPGA top-level wrappers + constraints** for Digilent Arty A7-100T,
-  1BitSquared iCEBreaker (iCE40-UP5K), and Lattice ECP5 5G Evaluation
-  Board. XDC, PCF, LPF constraint files included.
+- **FPGA top-level wrappers + constraints** for Digilent Arty A7-100T.
+  XDC constraint file included.
 - **FPGA support modules** ([`fpga/common/`](../fpga/common/)): reset synchronizer
   and behavioral PLL stub shared by the board wrappers.
 - **SVA assertions**: procedural immediate assertions on PC validity,
@@ -74,7 +73,7 @@ five_sipp_es/
 │   │           pmp, csr, core, assertions
 │   └── soc/    bram, uart, clint, plic, keccak, trng, soc top
 ├── tb/         tb_five_sipp_es.sv — self-checking smoke tb (binds assertions)
-├── fpga/       arty_a7/, icebreaker/, ecp5_evn/ — top wrappers + constraints
+├── fpga/       arty_a7/ — top wrappers + constraints
 ├── programs/   build_smoke.py — hand-assembled .hex program
 ├── Makefile, build.sh
 ```
@@ -134,8 +133,6 @@ recipe per board. From the repo root:
 ```bash
 cd common/fpga
 make five_sipp_es-arty       # Xilinx Vivado batch synthesis (Arty A7 100T)
-make five_sipp_es-ice40      # yosys + nextpnr-ice40 + icepack + iceprog
-make five_sipp_es-ecp5       # yosys + nextpnr-ecp5 + ecppack + openFPGAloader
 ```
 
 Expected behavior on board: LED[7:0] mirrors `soc.leds`; LED[15:8]
