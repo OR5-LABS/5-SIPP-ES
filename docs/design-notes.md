@@ -1,8 +1,7 @@
 # 5-SIPP-ES — Quantum-Safe, AI-Native RV32IMAC SoC in SystemVerilog
 
-An independent SystemVerilog implementation that mirrors the feature set of
-the Python [`enhanced/`](../enhanced) core, with post-quantum and AI
-extensions baked in. Hardened for FPGA bring-up and tape-out preparation.
+A SystemVerilog RV32IMAC SoC with post-quantum and AI extensions baked in.
+Hardened for FPGA bring-up and tape-out preparation.
 
 | Layer         | 5-SIPP-ES                                                          |
 |---------------|----------------------------------------------------------------|
@@ -18,7 +17,7 @@ extensions baked in. Hardened for FPGA bring-up and tape-out preparation.
 | **PQC**       | Keccak-f[1600] permutation, hardware TRNG                      |
 | **AI**        | `DOT8 rd, rs1, rs2` — signed int8x4 dot product (1 cycle)      |
 | **SVA**       | 9 procedural assertions (PC-no-X, x0-write, redirect, traps…)  |
-| **FPGA**      | Top wrappers for Nexys A7, iCEBreaker, ECP5 EVN                |
+| **FPGA**      | Top wrappers for Arty A7, iCEBreaker, ECP5 EVN                |
 
 ## What landed in v2 (this turn)
 
@@ -30,20 +29,16 @@ extensions baked in. Hardened for FPGA bring-up and tape-out preparation.
 - **Parameterized SoC**: `five_sipp_es_soc` now accepts `CLK_HZ`, `UART_BAUD`,
   `IRAM_WORDS`, `DRAM_WORDS` so FPGA tops can right-size for the target
   device without forking the SoC.
-- **FPGA top-level wrappers + constraints** for Digilent Nexys A7-100T,
+- **FPGA top-level wrappers + constraints** for Digilent Arty A7-100T,
   1BitSquared iCEBreaker (iCE40-UP5K), and Lattice ECP5 5G Evaluation
   Board. XDC, PCF, LPF constraint files included.
-- **Tape-out support library** (`../common/rtl/`): reset synchronizer,
-  CDC sync, async FIFO, clock gate, single/dual port BRAM wrappers,
-  boot ROM, Hamming(72,64) SEC-DED, AXI4-Lite interface, behavioral PLL
-  stub. 33/33 unit tests pass.
+- **FPGA support modules** ([`fpga/common/`](../fpga/common/)): reset synchronizer
+  and behavioral PLL stub shared by the board wrappers.
 - **SVA assertions**: procedural immediate assertions on PC validity,
   x0 write integrity, redirect handshake, trap delivery, memory-protocol
   mutual exclusion, byte-enable legality, privilege-bit legality, and
   pipeline liveness. Works under Icarus 12 (no full SVA needed).
-- **CI + lint** under `../.github/workflows/ci.yml` and `../tools/lint_sv.py`
-  (zero error findings on the current tree).
-- **Python golden ISA model** at `../common/golden/` for ISA-level cosim.
+- **CI** under [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
 ## Quantum-safe layer
 
@@ -79,26 +74,18 @@ five_sipp_es/
 │   │           pmp, csr, core, assertions
 │   └── soc/    bram, uart, clint, plic, keccak, trng, soc top
 ├── tb/         tb_five_sipp_es.sv — self-checking smoke tb (binds assertions)
-├── fpga/       nexys_a7/, icebreaker/, ecp5_evn/ — top wrappers + constraints
+├── fpga/       arty_a7/, icebreaker/, ecp5_evn/ — top wrappers + constraints
 ├── programs/   build_smoke.py — hand-assembled .hex program
-├── Makefile, build.ps1
+├── Makefile, build.sh
 ```
 
-~3,200 lines of SystemVerilog total — independent from the BSV
-SHAKTI reference under `../shakti_ref/`.
+~3,200 lines of SystemVerilog total.
 
 ## Build & run
 
 Requires Icarus Verilog 12+ and Python 3.
 
-**Windows** (Icarus at `C:\iverilog\`):
-```powershell
-.\build.ps1            # build & simulate
-.\build.ps1 trace      # build & simulate with per-cycle pipeline trace
-.\build.ps1 clean      # delete build artifacts
-```
-
-**Linux / macOS / WSL** (GNU Make):
+**Linux / macOS** (GNU Make):
 ```bash
 make sim
 ```
@@ -146,7 +133,7 @@ recipe per board. From the repo root:
 
 ```bash
 cd common/fpga
-make five_sipp_es-nexys      # Xilinx Vivado batch synthesis (Nexys A7 100T)
+make five_sipp_es-arty       # Xilinx Vivado batch synthesis (Arty A7 100T)
 make five_sipp_es-ice40      # yosys + nextpnr-ice40 + icepack + iceprog
 make five_sipp_es-ecp5       # yosys + nextpnr-ecp5 + ecppack + openFPGAloader
 ```
@@ -154,21 +141,6 @@ make five_sipp_es-ecp5       # yosys + nextpnr-ecp5 + ecppack + openFPGAloader
 Expected behavior on board: LED[7:0] mirrors `soc.leds`; LED[15:8]
 mirrors `soc.tohost[7:0]`; UART pads at 115 200 baud print the boot
 banner via `$write` (sim) or the synthesizable TX path (silicon).
-
-## Relationship to other cores in the repo
-
-5-SIPP-ES is an **independent SystemVerilog** core. It is not a translation of:
-- the BSV E-class / C-class in [`../shakti_ref/`](../shakti_ref/)
-- the Python `enhanced/` core in [`../enhanced/`](../enhanced/)
-- the SystemVerilog `rtl/` (M-mode only) in [`../rtl/`](../rtl/)
-
-It mirrors the `enhanced/` feature checklist but adds them in SV rather than
-Python, and synthesizes to FPGA/ASIC targets (Icarus is for simulation; the
-same source compiles under Verilator / Yosys / Vivado).
-
-For an honest, sourced comparison against PicoRV32, Ibex, VexRiscv,
-NEORV32, Rocket, CVA6, BOOM, Hummingbird, SHAKTI, Snitch, Kronos, see
-[../CORES_COMPARISON.md](../CORES_COMPARISON.md).
 
 ## Known limitations
 

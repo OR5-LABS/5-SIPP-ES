@@ -15,5 +15,10 @@
 ../../rtl/soc/five_sipp_es_trng.sv
 ../../rtl/soc/five_sipp_es_uart.sv
 ../../rtl/soc/five_sipp_es_soc.sv
-../../../../common/rtl/common_reset_sync.sv
+../common/common_reset_sync.sv
+../../rtl/soc/five_sipp_es_clic.sv
+../../rtl/soc/five_sipp_es_gpio.sv
+../../rtl/soc/five_sipp_es_pwm.sv
+../../rtl/soc/five_sipp_es_spi.sv
+../../rtl/soc/five_sipp_es_wdt.sv
 five_sipp_es_icebreaker.sv

@@ -10,11 +10,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-TC="${RISCV_TC:-/d/Projects/Hardware-FPGA/toolchains/riscv/xpack-riscv-none-elf-gcc-15.2.0-1/bin}"
-CC="$TC/riscv-none-elf-gcc"
-OBJCOPY="$TC/riscv-none-elf-objcopy"
-OBJDUMP="$TC/riscv-none-elf-objdump"
-SIZE="$TC/riscv-none-elf-size"
+TC="${RISCV_TC:-}"; TP="${TC:+$TC/}"
+CC="${TP}riscv-none-elf-gcc"
+OBJCOPY="${TP}riscv-none-elf-objcopy"
+OBJDUMP="${TP}riscv-none-elf-objdump"
+SIZE="${TP}riscv-none-elf-size"
 
 K=FreeRTOS-Kernel
 PORT=$K/portable/GCC/RISC-V
