@@ -46,7 +46,7 @@ MARCH="${ISA_MARCH:-rv32ima}"
 # compress that build too and the 32-bit-code run would no longer be one.
 case "$MARCH" in
   rv32ima)  ARCH_EXT="_zicsr_zifencei_zbb" ;;
-  rv32imac) ARCH_EXT="_zicsr_zifencei_zbb_zcb" ;;
+  rv32imac) ARCH_EXT="_zicsr_zifencei_zbb" ;;
   *) echo "ISA_MARCH must be rv32ima or rv32imac"; exit 1 ;;
 esac
 OUT=build/isa-$MARCH

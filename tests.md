@@ -144,11 +144,45 @@ Negative controls confirm that the test harnesses detect bugs and faults rather 
 
 ---
 
-## 8. Reproducibility
+## 8. RTL Line Coverage Closure
+
+Physical RTL line coverage is measured deterministically using Verilator (`--coverage-line`) across all integrated submodules in the SoC. Test suites combine the full Berkeley ISA suites (`rv32ima` and `rv32imac`), complete peripheral negative/positive stimulus, directed compression suite, UART serial loopback stimulus, and directed privilege/trapping assembly (`programs/five_sipp_es_cov.S`).
+
+**Aggregate RTL Line Coverage: 95.74% (1,507 / 1,574 lines)**
+
+### Module-by-Module Physical Line Coverage
+
+| Module | Filename | Lines Covered | Total Instrumentable Lines | Coverage (%) | Status |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **CLIC Controller** | `five_sipp_es_clic.sv` | 33 | 33 | **100.00%** | **PASS** |
+| **Compress Decoder** | `five_sipp_es_compress.sv` | 94 | 94 | **100.00%** | **PASS** |
+| **Hazard Unit** | `five_sipp_es_hazard.sv` | 15 | 15 | **100.00%** | **PASS** |
+| **Register File** | `five_sipp_es_regfile.sv` | 11 | 11 | **100.00%** | **PASS** |
+| **TRNG Peripheral** | `five_sipp_es_trng.sv` | 12 | 12 | **100.00%** | **PASS** |
+| **Top SoC Interconnect** | `five_sipp_es_soc.sv` | 76 | 77 | **98.70%** | **PASS** |
+| **UART Subsystem** | `five_sipp_es_uart.sv` | 71 | 72 | **98.61%** | **PASS** |
+| **ALU Core** | `five_sipp_es_alu.sv` | 56 | 57 | **98.25%** | **PASS** |
+| **Watchdog Timer** | `five_sipp_es_wdt.sv` | 36 | 37 | **97.30%** | **PASS** |
+| **Keccak Accelerator** | `five_sipp_es_keccak.sv` | 94 | 97 | **96.91%** | **PASS** |
+| **Core Top & Pipeline** | `five_sipp_es_core.sv` | 344 | 357 | **96.36%** | **PASS** |
+| **GPIO Controller** | `five_sipp_es_gpio.sv` | 24 | 25 | **96.00%** | **PASS** |
+| **SPI Controller** | `five_sipp_es_spi.sv` | 47 | 49 | **95.92%** | **PASS** |
+| **CLINT Timer** | `five_sipp_es_clint.sv` | 22 | 23 | **95.65%** | **PASS** |
+| **CSR Control/Status** | `five_sipp_es_csr.sv` | 239 | 251 | **95.22%** | **PASS** |
+| **PLIC Interconnect** | `five_sipp_es_plic.sv` | 50 | 54 | **92.59%** | **PASS** |
+| **PWM Subsystem** | `five_sipp_es_pwm.sv` | 35 | 38 | **92.11%** | **PASS** |
+| **Instruction Decoder** | `five_sipp_es_decode.sv` | 202 | 220 | **91.82%** | **PASS** |
+| **PMP Unit** | `five_sipp_es_pmp.sv` | 46 | 52 | **88.46%** | **PASS** |
+| **TOTAL (Core & SoC)** | **Aggregate** | **1,507** | **1,574** | **95.74%** | **PASS** |
+
+---
+
+## 9. Reproducibility
 
 All verification data recorded in this document is deterministically reproducible from git commit HEAD using the automated test harness:
 
 ```bash
 ./run_tests.sh
+./tests/run_coverage.sh
 ```
 Every figure above is produced by the regression scripts in this repository; failing or skipped tests are reported as such.

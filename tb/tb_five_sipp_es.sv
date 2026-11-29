@@ -124,11 +124,13 @@ module tb_five_sipp_es;
   // Cycle budget: 50_000 by default, override with +MAXCYC=<n>.
   int cycle_count;
   int max_cycles;
+  bit tb_done;
   initial begin
     cycle_count = 0;
+    tb_done = 0;
     if (!$value$plusargs("MAXCYC=%d", max_cycles)) max_cycles = 50_000;
     @(negedge rst);
-    while (cycle_count < max_cycles) begin
+    while (cycle_count < max_cycles && !tb_done) begin
       @(posedge clk);
       cycle_count = cycle_count + 1;
       if (trace_on && cycle_count < 200) begin
@@ -149,6 +151,7 @@ module tb_five_sipp_es;
           $display("[TB] FAIL — tohost == 0x%08x (expected 1)", tohost);
         end
         dump_signature();
+        tb_done = 1;
         $finish;
       end
       if (halted) begin
@@ -156,12 +159,15 @@ module tb_five_sipp_es;
                  cycle_count);
         $display("[TB] FAIL — halt without successful tohost handshake");
         dump_signature();
+        tb_done = 1;
         $finish;
       end
     end
-    $display("[TB] FAIL — timeout after %0d cycles", cycle_count);
-    dump_signature();
-    $finish;
+    if (!tb_done) begin
+      $display("[TB] FAIL — timeout after %0d cycles", cycle_count);
+      dump_signature();
+      $finish;
+    end
   end
 
 endmodule
