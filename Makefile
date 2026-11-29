@@ -5,7 +5,7 @@
 SHELL := /usr/bin/env bash
 PYTHON ?= python3
 
-.PHONY: all sim bench coremark dhrystone test isa rvc arch arch-zcb clean distclean help
+.PHONY: all sim bench coremark dhrystone test isa rvc arch arch-zcb clean distclean help formal cocotb rand-cosim coverage
 
 all: sim
 
@@ -56,3 +56,17 @@ help:
 	@echo "  make arch-zcb   - Run the Zcb compliance flow (self-derived reference signatures)"
 	@echo "  make test       - Run all test suites and regressions via run_tests.sh"
 	@echo "  make clean      - Remove build and simulation artifacts"
+
+formal:
+	chmod +x formal/run_formal.sh && ./formal/run_formal.sh
+
+cocotb:
+	mkdir -p sim
+	$(MAKE) -C dv/cocotb VLT_VERSION=5.049
+
+rand-cosim:
+	python3 dv/riscv_dv/gen_and_cosim.py --seeds 5
+
+coverage:
+	./tests/run_coverage.sh
+

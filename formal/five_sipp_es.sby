@@ -1,0 +1,22 @@
+[options]
+mode bmc
+depth 25
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv five_sipp_es_pkg.sv five_sipp_es_alu.sv five_sipp_es_regfile.sv five_sipp_es_decode.sv five_sipp_es_compress.sv five_sipp_es_hazard.sv five_sipp_es_pmp.sv five_sipp_es_csr.sv five_sipp_es_core.sv five_sipp_es_formal.sv
+prep -top five_sipp_es_formal
+
+[files]
+rtl/core/five_sipp_es_pkg.sv
+rtl/core/five_sipp_es_alu.sv
+rtl/core/five_sipp_es_regfile.sv
+rtl/core/five_sipp_es_decode.sv
+rtl/core/five_sipp_es_compress.sv
+rtl/core/five_sipp_es_hazard.sv
+rtl/core/five_sipp_es_pmp.sv
+rtl/core/five_sipp_es_csr.sv
+rtl/core/five_sipp_es_core.sv
+formal/five_sipp_es_formal.sv
