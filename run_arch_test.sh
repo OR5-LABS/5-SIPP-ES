@@ -43,6 +43,7 @@ mkdir -p "$OUT" sim
 # Nothing else in the headers is changed.
 rm -rf "$OUT/env"; cp -r "$AT/env" "$OUT/env"
 sed -i 's/\.p2align UNROLLSZ/.balignw 4, 0x0001 ;\\\n    .balignl 32, 0x00000013/' "$OUT"/env/*.h
+sed -i 's/\bmstatush\b/0x311/g' "$OUT"/env/*.h
 grep -q balignl "$OUT/env/utils.h" || { echo "ERROR: failed to patch env"; exit 1; }
 
 to_hex() {  # $1 bin  $2 hex
