@@ -86,7 +86,9 @@ All performance numbers reported below represent **measured execution values** t
 
 ### 2. Measured on FPGA
 
-Measured on Digilent Arty A7-100T at 5 MHz.
+Measured on Digilent Arty A7-100T (`xc7a100tcsg324-1`) at 5 MHz (100 MHz board clock divided by 20).
+
+The 5 MHz clock was chosen deliberately for timing closure. At 25 MHz (40 ns period) `five_sipp_es_core` (12,580 LUTs) had a worst negative slack of -66.67 ns, which puts its combinational critical path at about 106.7 ns (maximum frequency below 9.4 MHz). Two factors combine: deep unpipelined combinational logic (wide forwarding/bypass multiplexers, decode, ALU, branch and memory-address paths), and the Arty A7 wrapper clocking the instruction and data BRAMs on the falling clock edge to match zero-cycle memory latency, which leaves only a half-cycle (20 ns at 25 MHz) for that path. At 5 MHz (200 ns period, 100 ns half-cycle) timing closes with positive slack and the UART output is clean. CoreMark/MHz and DMIPS/MHz are frequency-normalized, so the 5 MHz run measures the per-MHz architectural performance.
 
 | Benchmark | Parameters | Cycles | CPI | Score |
 | :--- | :--- | :---: | :---: | :--- |

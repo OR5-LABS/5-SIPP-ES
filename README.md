@@ -54,7 +54,7 @@ Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-
 
 ## Benchmark Metrics
 
-Measured on FPGA **Arty A7-100T**.
+Measured on FPGA **Arty A7-100T**, run at 5 MHz (board clock ÷ 20) so timing closes; scores are per MHz, so they do not depend on the clock.
 
 | Benchmark | FPGA (Arty A7-100T @ 5 MHz) |
 | :--- | :--- |
