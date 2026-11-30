@@ -98,7 +98,7 @@ Measured on Digilent Arty A7-100T at 5 MHz.
 | Benchmark | Iterations | Total Cycles | Cycles / Iteration | Throughput | Score |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **CoreMark 1.0** | 10 | 4,937,889 | 493,788 | 101.2 iter/s | **2.02 CoreMark/MHz** |
-| **Dhrystone 2.1** | 1,000 | 636,222 | 636 | 78,591 Dhrystones/s (44.73 DMIPS) | **0.95 DMIPS/MHz** |
+| **Dhrystone 2.1** | 1,000 | 604,062 | 604 | 78,591 Dhrystones/s (47.109 DMIPS) | **0.941 DMIPS/MHz** |
 
 ### 4. Workload Scope & Repertoire Disclosures
 
