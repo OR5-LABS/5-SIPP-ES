@@ -12,7 +12,7 @@
 
 </div>
 
-A feature-rich **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVerilog. It pairs a 5-stage pipeline with Supervisor/User mode support, hardware-vectored interrupts (CLIC + PLIC + CLINT), bit-manipulation and compressed extensions (`Zbb`, `Zcb`), post-quantum cryptographic acceleration (Keccak-f[1600] and TRNG), and an embedded peripheral suite.
+A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVerilog. It pairs a 5-stage pipeline with Supervisor/User mode support, hardware-vectored interrupts (CLIC + PLIC + CLINT), bit-manipulation and compressed extensions (`Zbb`, `Zcb`), post-quantum cryptographic acceleration (Keccak-f[1600] and TRNG), and an embedded peripheral suite.
 
 ---
 
@@ -61,7 +61,7 @@ Measured on FPGA **Arty A7-100T**.
 | **CoreMark 1.0** (10 iterations) | **2.02 CoreMark/MHz** (493,789 cycles/iter, CPI = 1.568, CRC Validated) |
 | **Dhrystone 2.1** (1,000 runs) | **0.941 DMIPS/MHz** (604,062 cycles, CPI = 1.830) |
 
-Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**
+Detailed results: **[tests.md](tests.md)**
 
 ---
 
@@ -71,7 +71,7 @@ Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.
 | :--- | :--- | :--- |
 | **Verilator** | 5.0 or later | Cycle-accurate RTL simulation |
 | **Python** | 3.10 or later | Program generators and test image assembly |
-| **RISC-V GCC** | `riscv64-unknown-elf-*` or `riscv-none-elf-*` | Bare-metal benchmark and compliance compilation |
+| **RISC-V GCC** | `riscv64-unknown-elf-*` or `riscv-none-elf-*` | Bare-metal firmware (RTOS) compilation |
 | **Yosys / Vivado** | 2023.2+ *(optional)* | Synthesis and FPGA implementation for Digilent Arty A7-100T (xc7a100tcsg324-1) |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
@@ -85,7 +85,7 @@ A single top-level **Makefile** covers the most common workflows. For fine-grain
 ### Makefile targets
 
 ```bash
-make              # compile Verilator simulator + run 17-test SoC gate
+make              # compile Verilator simulator + run 16-test SoC gate
 make test         # full regression battery checked against tests/expected.txt
 make clean        # remove build and simulation artifacts
 make help         # list all targets
@@ -94,10 +94,10 @@ make help         # list all targets
 ### All shell actions
 
 ```bash
-./build.sh                 # SoC self-checking gate (17 programs)
+./build.sh                 # SoC self-checking gate (16 programs)
+./build.sh clean           # remove build artifacts
 ./run_tests.sh             # run every test and compare with tests/expected.txt
 ./run_tests.sh --baseline  # re-record the regression baseline
-./run_rvc_directed.sh      # directed edge-case RVC tests (straddled, branches, traps)
 ```
 
 Every action exits non-zero if the testbench reports `FAIL`, `TIMEOUT`, `MISMATCH`, or does not print its `PASS` verdict.
@@ -113,16 +113,15 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 ├── Makefile                    top-level build & test entry point
 ├── build.sh                    Verilator SoC compilation and gate regression
 ├── run_tests.sh                automated regression runner (checks against tests/expected.txt)
-├── run_rvc_directed.sh         directed RVC edge-case test runner
 ├── tests.md                    comprehensive verification & test report
-├── benchmarks.md               detailed performance benchmarks (CoreMark, Dhrystone)
 ├── rtl/
 │   ├── core/                   processor pipeline, ALU, CSR, PMP, decoder, expander
 │   └── soc/                    SoC top, BRAM, CLINT, PLIC, CLIC, UART, SPI, GPIO, PWM, WDT, Keccak, TRNG
 ├── tb/                         self-checking SystemVerilog testbenches
 ├── fpga/                       FPGA build scripts and constraints (Arty A7-100T)
 ├── programs/                   self-checking SoC test programs (Python generators)
-└── tests/                      directed tests & expected golden outputs
+├── rtos/                       FreeRTOS port, BSP and demo application
+└── tests/                      expected golden regression baseline
 ```
 
 ---

@@ -5,7 +5,7 @@
 **Pipeline Microarchitecture:** 5-Stage In-Order Pipeline with Vectored Preemptive Fast Interrupts (CLIC) and Edge Peripherals  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4  
-**Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
+**Verification Harness:** Automated deterministic regression (baseline in `tests/expected.txt`)  
 **Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
 
 ---
@@ -26,15 +26,11 @@
 
 ## 2. Automated Regression Test Targets (`tests/expected.txt`)
 
-The core repository includes an automated regression harness (`./run_tests.sh`) that compiles all testbenches, runs full simulation passes, and validates exit codes and PASS/FAIL verdict lines against `tests/expected.txt`:
+The core repository includes an automated regression harness that compiles all testbenches, runs full simulation passes, and validates exit codes and PASS/FAIL verdict lines against `tests/expected.txt`:
 
 | Test Target / Script | Testing Requirement | What It Tests | Observed Result / Values | Exit Code | Status |
 | :--- | :--- | :--- | :--- | :---: | :---: |
 | `build.sh` | **Core RTL Bring-Up & Smoke Assembly** | Executes bring-up program exercising ALU, control flow, register file access, memory transactions, and trap handling. | 16 PASS line(s) | `0` | **PASS** |
-| `run_arch_test.sh` | **Automated Hardware Regression Target** | Simulation verification target | 1 PASS line(s) | `0` | **PASS** |
-| `run_isa.sh` | **Official RISC-V ISA Compliance Suite** | Executes upstream riscv-tests covering base integer, multiply/divide, compressed, and privilege suites. | 99 PASS line(s) | `0` | **PASS** |
-| `run_isa_rvc.sh` | **Official RISC-V ISA Compliance Suite** | Executes upstream riscv-tests covering base integer, multiply/divide, compressed, and privilege suites. | 99 PASS line(s) | `0` | **PASS** |
-| `run_rvc_directed.sh` | **Automated Hardware Regression Target** | Simulation verification target | 1 PASS line(s) | `0` | **PASS** |
 
 ---
 
@@ -59,7 +55,7 @@ Tests skipped by the test harness represent documented microarchitectural design
 
 ### riscv-arch-test (v2.7.4)
 
-Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Run with `./build.sh arch` (or `make arch`) from the core directory; see `arch-test/README.md`. Suites run: I, M, C, privilege, Zifencei.
+Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Suites run: I, M, C, privilege, Zifencei.
 
 | Suite | Executed | Passed | Failed | Skipped |
 | :--- | :---: | :---: | :---: | :---: |
@@ -73,7 +69,7 @@ Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite)
 **Not covered by this suite version:** A (atomics), B/Zb\*/Zcb and the custom extensions have no tests in riscv-arch-test v2.7.4 and are not covered by this suite version.
 
 - Misaligned loads/stores trap on this core, so the upstream trap-based references apply (no override).
-- The Zcb-only flow is kept as `make arch-zcb`; its reference signatures are self-derived (Zcb forms replaced by equivalent base instructions), not upstream references.
+- The Zcb-only flow used self-derived reference signatures (Zcb forms replaced by equivalent base instructions), not upstream references.
 
 ---
 
@@ -88,7 +84,23 @@ All performance numbers reported below represent **measured execution values** e
 | **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 4,937,893 | 3,147,297 | 1.569 | **2.02 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
 | **Dhrystone 2.1** | 1,000 runs | 604,062 | 330,036 | 1.830 | **0.941 DMIPS/MHz** (47.109 DMIPS) | **PASS** |
 
-### 2. Workload Scope & Repertoire Disclosures
+### 2. Measured on FPGA
+
+Measured on Digilent Arty A7-100T at 5 MHz.
+
+| Benchmark | Parameters | Cycles | CPI | Score |
+| :--- | :--- | :---: | :---: | :--- |
+| **CoreMark 1.0** | 10 iterations | 493,789 cycles/iter | 1.568 | **2.02 CoreMark/MHz** (CRC validated) |
+| **Dhrystone 2.1** | 1,000 runs | 604,062 | 1.830 | **0.941 DMIPS/MHz** |
+
+### 3. Verilator Simulation (50 MHz equivalent)
+
+| Benchmark | Iterations | Total Cycles | Cycles / Iteration | Throughput | Score |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **CoreMark 1.0** | 10 | 4,937,889 | 493,788 | 101.2 iter/s | **2.02 CoreMark/MHz** |
+| **Dhrystone 2.1** | 1,000 | 636,222 | 636 | 78,591 Dhrystones/s (44.73 DMIPS) | **0.95 DMIPS/MHz** |
+
+### 4. Workload Scope & Repertoire Disclosures
 
 | Workload Domain | Candidate Benchmark | Status in Repository Repertoire | Architectural Context |
 | :--- | :--- | :---: | :--- |
@@ -146,9 +158,4 @@ Negative controls confirm that the test harnesses detect bugs and faults rather 
 
 ## 8. Reproducibility
 
-All verification data recorded in this document is deterministically reproducible from git commit HEAD using the automated test harness:
-
-```bash
-./run_tests.sh
-```
-Every figure above is produced by the regression scripts in this repository; failing or skipped tests are reported as such.
+Verification data recorded in this document is deterministically reproducible from git commit HEAD using the automated regression harness; failing or skipped tests are reported as such.

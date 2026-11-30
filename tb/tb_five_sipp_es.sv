@@ -58,7 +58,7 @@ module tb_five_sipp_es;
     .serial_rx(serial_rx)
   );
 
-  // VCD dump (skip with +NOVCD, e.g. for the riscv-tests runner)
+  // VCD dump (skip with +NOVCD, for faster runs)
   initial begin
     if (!$test$plusargs("NOVCD")) begin
       $dumpfile("tb_five_sipp_es.vcd");
@@ -91,7 +91,7 @@ module tb_five_sipp_es;
   initial trace_on = $value$plusargs("TRACE=%d", trace_on);
 
   // --------------------------------------------------------------------------
-  // Optional signature dump, used by run_arch_test.sh.  With
+  // Optional signature dump, optional debug aid.  With
   //   +SIGDUMP=<file> +SIGBEGIN=<hex> +SIGEND=<hex>
   // the words of IRAM in [SIGBEGIN, SIGEND) are written to <file>, one 32-bit
   // hex word per line, when the run ends.  Without +SIGDUMP nothing happens,

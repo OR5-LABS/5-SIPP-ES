@@ -23,12 +23,10 @@ yosys*.log
 site/
 .cache/
 docs/architecture.md
-docs/benchmarks.md
 docs/bus-integration.md
 docs/csrs.md
 docs/debug.md
 docs/fpga.md
-docs/isa.md
 docs/memory-map.md
 docs/privilege-and-security.md
 docs/traps-and-interrupts.md
@@ -53,21 +51,3 @@ sw/vivado*
 *.rpt
 sw/firmware.mem
 /build/
-
-# Keep benchmark and extra test suites local only
-coremark/
-dhrystone/
-embench/
-bench/
-compliance/
-isa/
-run_arch_test.sh
-
-# Required by run_tests.sh / CI: keep tracked
-!/run_arch_test.sh
-
-# riscv-arch-test: generated outputs and fetched suite (target/, Makefile, run_arch_test.py stay tracked)
-arch-test/build/
-arch-test/riscv-arch-test
-arch-test/riscv-test-suite
-arch-test/riscv-test-env
