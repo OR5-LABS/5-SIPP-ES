@@ -6,7 +6,7 @@
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4  
 **Verification Harness:** Automated deterministic regression (baseline in `tests/expected.txt`)  
-**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
+**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, with CoreMark and Dhrystone measured on the Arty A7-100T FPGA)  
 
 ---
 
@@ -75,9 +75,9 @@ Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite)
 
 ## 4. Benchmark Characterization & Measured Performance Values
 
-All performance numbers reported below represent **measured execution values** extracted directly from cycle-accurate RTL simulation runs. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
+All performance numbers reported below represent **measured execution values** taken from runs on the Digilent Arty A7-100T FPGA. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
 
-### 1. Measured Industry Benchmarks
+### 1. Measured Industry Benchmarks (FPGA, Arty A7-100T)
 
 | Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -93,14 +93,7 @@ Measured on Digilent Arty A7-100T at 5 MHz.
 | **CoreMark 1.0** | 10 iterations | 493,789 cycles/iter | 1.568 | **2.02 CoreMark/MHz** (CRC validated) |
 | **Dhrystone 2.1** | 1,000 runs | 604,062 | 1.830 | **0.941 DMIPS/MHz** |
 
-### 3. Verilator Simulation (50 MHz equivalent)
-
-| Benchmark | Iterations | Total Cycles | Cycles / Iteration | Throughput | Score |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **CoreMark 1.0** | 10 | 4,937,889 | 493,788 | 101.2 iter/s | **2.02 CoreMark/MHz** |
-| **Dhrystone 2.1** | 1,000 | 604,062 | 604 | 78,591 Dhrystones/s (47.109 DMIPS) | **0.941 DMIPS/MHz** |
-
-### 4. Workload Scope & Repertoire Disclosures
+### 3. Workload Scope & Repertoire Disclosures
 
 | Workload Domain | Candidate Benchmark | Status in Repository Repertoire | Architectural Context |
 | :--- | :--- | :---: | :--- |
