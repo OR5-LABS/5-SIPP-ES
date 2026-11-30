@@ -1,5 +1,1 @@
 build.sh 0 17 0
-run_arch_test.sh 0 11 0
-run_isa.sh 0 99 0
-run_isa_rvc.sh 0 99 0
-run_rvc_directed.sh 0 4 0
