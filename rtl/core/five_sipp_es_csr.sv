@@ -116,6 +116,13 @@ module five_sipp_es_csr
   localparam ADDR_MHPM3H     = 12'hB83;
   localparam ADDR_MHPM6H     = 12'hB86;
 
+  localparam ADDR_SCOUNTEREN = 12'h106;
+  localparam ADDR_MCOUNTEREN = 12'h306;
+  localparam ADDR_CYCLE      = 12'hC00;
+  localparam ADDR_INSTRET    = 12'hC02;
+  localparam ADDR_CYCLEH     = 12'hC80;
+  localparam ADDR_INSTRETH   = 12'hC82;
+
   localparam ADDR_MHARTID    = 12'hF14;
   localparam ADDR_MVENDORID  = 12'hF11;
   localparam ADDR_MARCHID    = 12'hF12;
@@ -159,6 +166,10 @@ module five_sipp_es_csr
   logic [31:0] sepc_r;
   logic [31:0] scause_r;
   logic [31:0] stval_r;
+
+  // counter enables for S/U-mode: only CY (bit 0) and IR (bit 2) exist
+  logic [2:0]  mcounteren_r, scounteren_r;
+  localparam logic [2:0] COUNTEREN_MASK = 3'b101;
 
   logic [63:0] mcycle_r;
   logic [63:0] minstret_r;
@@ -208,6 +219,10 @@ module five_sipp_es_csr
   // --------------------------------------------------------------------------
   logic [31:0] sstatus_r;
   always_comb sstatus_r = mstatus_r & SSTATUS_RMASK;
+
+  // counter visible at the current privilege: S needs mcounteren, U needs both
+  wire [2:0] cnt_ok = {3{priv_r == PRIV_M}} |
+                      (mcounteren_r & ({3{priv_r == PRIV_S}} | scounteren_r));
 
   logic [31:0] sie_r, sip_r;
   always_comb sie_r = mie_r       & mideleg_r;
@@ -264,6 +279,15 @@ module five_sipp_es_csr
       ADDR_MHPM6    : csr_rdata = mhpm6_r[31:0];
       ADDR_MHPM6H   : csr_rdata = mhpm6_r[63:32];
 
+      ADDR_MCOUNTEREN: csr_rdata = {29'h0, mcounteren_r};
+      ADDR_SCOUNTEREN: csr_rdata = {29'h0, scounteren_r};
+      // Zicntr: read-only views, enabled per privilege level. `time` is not
+      // implemented: it traps, so that firmware can emulate it from the CLINT.
+      ADDR_CYCLE    : begin csr_rdata = mcycle_r[31:0];    csr_illegal = !cnt_ok[0]; end
+      ADDR_CYCLEH   : begin csr_rdata = mcycle_r[63:32];   csr_illegal = !cnt_ok[0]; end
+      ADDR_INSTRET  : begin csr_rdata = minstret_r[31:0];  csr_illegal = !cnt_ok[2]; end
+      ADDR_INSTRETH : begin csr_rdata = minstret_r[63:32]; csr_illegal = !cnt_ok[2]; end
+
       ADDR_MHARTID  : csr_rdata = 32'(HART_ID);
       ADDR_MVENDORID: csr_rdata = 32'h0;
       ADDR_MARCHID  : csr_rdata = 32'h0;
@@ -272,8 +296,8 @@ module five_sipp_es_csr
       default       : begin
         csr_rdata = 32'h0;
         // Implemented as read-only zero; everything else does not exist and traps.
-        csr_illegal = !((csr_addr == 12'h106) || (csr_addr == 12'h10A) ||          // scounteren, senvcfg
-                        (csr_addr == 12'h306) || (csr_addr == 12'h30A) ||          // mcounteren, menvcfg
+        csr_illegal = !((csr_addr == 12'h10A) ||                                   // senvcfg
+                        (csr_addr == 12'h30A) ||                                   // menvcfg
                         (csr_addr == 12'h310) || (csr_addr == 12'h31A) ||          // mstatush, menvcfgh
                         (csr_addr == 12'h320) ||                                   // mcountinhibit
                         (csr_addr >= 12'h323 && csr_addr <= 12'h33F) ||            // mhpmevent3..31
@@ -281,6 +305,7 @@ module five_sipp_es_csr
                         (csr_addr >= 12'hB87 && csr_addr <= 12'hB9F) ||
                         (csr_addr == 12'h3A2) || (csr_addr == 12'h3A3) ||          // pmpcfg2..3
                         (csr_addr >= 12'h3B8 && csr_addr <= 12'h3BF) ||            // pmpaddr8..15
+                        (csr_addr >= 12'h7A0 && csr_addr <= 12'h7A3) ||            // tselect, tdata1..3: no triggers
                         (csr_addr == 12'hF15));                                    // mconfigptr
       end
     endcase
@@ -458,6 +483,8 @@ module five_sipp_es_csr
       mhpm4_r     <= 64'h0;
       mhpm5_r     <= 64'h0;
       mhpm6_r     <= 64'h0;
+      mcounteren_r <= 3'b0;
+      scounteren_r <= 3'b0;
       priv_r      <= PRIV_M;
       for (pi = 0; pi < PMP_N; pi = pi + 1) begin
         pmpcfg_r [pi] <= 8'h0;
@@ -567,6 +594,8 @@ module five_sipp_es_csr
           ADDR_SEPC     : sepc_r    <= {csr_new[31:1], 1'b0};
           ADDR_SCAUSE   : scause_r  <= csr_new;
           ADDR_STVAL    : stval_r   <= csr_new;
+          ADDR_MCOUNTEREN: mcounteren_r <= csr_new[2:0] & COUNTEREN_MASK;
+          ADDR_SCOUNTEREN: scounteren_r <= csr_new[2:0] & COUNTEREN_MASK;
           ADDR_SATP     : ;                                       // no MMU
           // A locked entry ignores writes to its cfg byte and address. A locked TOR
           // entry also locks the address below it, which is its lower bound.

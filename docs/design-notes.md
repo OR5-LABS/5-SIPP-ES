@@ -133,7 +133,8 @@ Neither has been built with the current core yet.
 - No MMU (`satp` is read-only zero), caches, FPU, debug module or AXI/AHB bridge.
 - The CLIC-style controller has its own register map and `mcause` layout, so software
   written for the ratified CLIC specification needs changes.
-- No user-mode counters (`cycle`, `time`, `instret` trap as illegal).
+- `cycle` and `instret` are readable below M-mode when `mcounteren`/`scounteren` allow it;
+  `time` traps as illegal, for emulation by firmware.
 - Loads from memory that was never written return whatever the memory holds; in a
   four-state simulator that is X. FPGA block RAM powers up to zero.
 - No formal proofs, coverage figures or ASIC results.

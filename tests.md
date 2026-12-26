@@ -16,7 +16,7 @@
 | **SoC and peripherals** | Smoke program, interrupts, peripherals, with negative controls. | `build.sh` (Verilator) | `tohost` value as expected, no assertion error | **PASS** |
 | **Privilege, PMP, traps** | One program per rule, each written from a defect found in an earlier version. | `run_directed.sh` | Program writes 1 to `tohost` | **PASS** |
 | **RTOS** | Preemptive FreeRTOS demo completes; stalls when the tick is off. | `run_rtos.sh` | Demo reports PASS; control does not | **PASS** |
-| **Random programs** | Every retired instruction, store and trap (cause, `tval`) equals an independent instruction-set model. | Lockstep simulation (not in this repository) | Zero mismatches | **PASS** (§3) |
+| **Random programs** | Every retired instruction, store and trap (cause, `tval`) equals an independent instruction-set model. | `verif/lockstep/run.sh` | Zero mismatches | **PASS** (§3) |
 | **ISA tests** | Upstream `riscv-tests`. | RTL simulation (suite not in this repository) | Every executed test writes 1 to `tohost` | see §3 |
 | **Architecture tests** | `riscv-arch-test`. | — | — | **NOT RUN on the current core** |
 | **Formal proof** | riscv-formal properties. | — | — | **NOT COVERED** (no RVFI port) |
@@ -32,7 +32,7 @@
 | Script | What it tests | PASS lines |
 | :--- | :--- | :---: |
 | `build.sh` | 16 SoC programs: ALU, traps, timer/PLIC/CLIC interrupts, GPIO, PWM, WDT, SPI, Keccak, with 8 negative controls | 17 |
-| `run_directed.sh` | @@ND@@ assembly programs in `sw/directed/` | @@ND@@ |
+| `run_directed.sh` | 19 assembly programs in `sw/directed/` | 19 |
 | `run_rtos.sh` | FreeRTOS demo and the no-tick control | 2 |
 
 `run_directed.sh` and `run_rtos.sh` need a RISC-V GCC (`RISCV_TC`).
@@ -41,7 +41,51 @@
 
 ## 3. RISC-V ISA and Architecture Test Suites
 
-@@ISA@@
+### riscv-tests
+
+Suites `rv32ui um ua uc uzbb uzcb mi si` (upstream commit `d11abcf`), run on the RTL with a RAM-only testbench:
+**101 of 103 pass.**
+
+| Failing test | Reason |
+| :--- | :--- |
+| `rv32ui/ma_data` | Needs misaligned loads/stores without a trap; this core raises address-misaligned |
+| `rv32si/dirty` | Needs virtual memory; this core has no MMU |
+
+### Random lockstep
+
+[verif/lockstep](verif/lockstep/run.sh) compares every retired instruction, store and trap with an independent
+instruction-set model: M/S/U modes, delegation, `MPRV`, PMP on code and data, interrupts, CLIC, WFI,
+self-modifying code and data wait states. On this version of the RTL: **2,891,499 instructions, 0 mismatches**
+(seeds 1-25, 200-224, 10000-10039, ... 15000-15039; 10,000 instructions per seed). One seed ended early because
+its program locked the PMP over its own trap handler.
+
+### riscv-arch-test
+
+Not run on the current core. Results published earlier (v2.7.4, 90 of 90) were obtained with the previous core, which
+had the defects listed below; that suite did not detect them.
+
+### Defects found in the previous core
+
+Each has a program in `sw/directed/` that fails on the previous core and passes now.
+
+| Program | Defect |
+| :--- | :--- |
+| `load_amo` | A load directly followed by an AMO received the AMO's old memory value |
+| `irq_during_wait` | An interrupt arriving while a load waited for memory was lost, with interrupts left disabled |
+| `ecall_after_load` | A trap behind a waiting load was taken twice: wrong `mcause` and `MPP` |
+| `clic_csr_once` | A CSR instruction interrupted by the CLIC executed twice |
+| `clic_mie` | The CLIC interrupted M-mode code with `mstatus.MIE` = 0 |
+| `pmp_fetch`, `pmp_fetch_span` | Instruction fetch was not checked by the PMP |
+| `pmp_napot` | NAPOT regions covered only the lower half of their size |
+| `pmp_tor_lock` | The lower bound of a locked TOR region could be changed |
+| `mprv`, `mpp_warl` | `MPRV` missing; `MPP` accepted the reserved mode 2 |
+| `csr_illegal` | Accesses to CSRs that do not exist did not trap |
+| `minstret_read` | An instruction reading `minstret` was not counted |
+| `uart_baud` | The low byte of the baud divisor could not be written |
+| `wdt_reset` | The watchdog's reset request was not connected |
+
+Two more were not testable as programs: GPIO, SPI and PWM signals never left the SoC, and the FreeRTOS demo was built
+with a port variant that has no tick timer, so it stopped at the first tick.
 ---
 
 ## 4. Benchmark Characterization & Measured Performance Values
@@ -52,9 +96,9 @@ Board results are **pending**.
 
 | Benchmark | Architecture string | Simulated |
 | :--- | :--- | :---: |
-| CoreMark 1.0 (10 iterations) | `rv32im_zicsr` | @@CM@@ CoreMark/MHz |
-| CoreMark 1.0 (10 iterations) | `rv32imc_zicsr` | @@CMC@@ CoreMark/MHz |
-| Dhrystone 2.1 (2,000 runs, no inlining) | `rv32im_zicsr` | @@DH@@ DMIPS/MHz |
+| CoreMark 1.0 (10 iterations) | `rv32im_zicsr` | 3.662 CoreMark/MHz |
+| CoreMark 1.0 (10 iterations) | `rv32imc_zicsr` | 3.545 CoreMark/MHz |
+| Dhrystone 2.1 (2,000 runs, no inlining) | `rv32im_zicsr` | 1.654 DMIPS/MHz |
 
 Flags: CoreMark `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`;
 Dhrystone `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`.
@@ -108,5 +152,5 @@ Negative controls confirm that the test harnesses detect bugs and faults rather 
 
 ## 8. Reproducibility
 
-`./run_tests.sh` reproduces §2 from this repository. `riscv-tests` and the random lockstep model used in §3
-are not part of it. `fpga/arty_bench/sw/build.sh` and `fpga/arty_bench/sim.sh` reproduce §4.
+`./run_tests.sh` reproduces §2 from this repository. `verif/lockstep/run.sh <first seed> <seeds>`
+reproduces the lockstep runs. `riscv-tests` is not part of this repository. `fpga/arty_bench/sw/build.sh` and `fpga/arty_bench/sim.sh` reproduce §4.

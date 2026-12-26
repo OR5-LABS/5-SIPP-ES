@@ -96,6 +96,7 @@ make help         # list all targets
 ./build.sh clean           # remove build artifacts
 ./run_directed.sh          # directed privilege, PMP, trap, CLIC and peripheral tests
 ./run_rtos.sh              # FreeRTOS demo and its no-tick control
+verif/lockstep/run.sh 1 20 # random lockstep: first seed, number of seeds
 ./run_tests.sh             # run every test and compare with tests/expected.txt
 ./run_tests.sh --baseline  # re-record the regression baseline
 ```
@@ -122,6 +123,7 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 ├── programs/                   self-checking SoC test programs (Python generators)
 ├── sw/directed/                self-checking assembly tests
 ├── rtos/                       FreeRTOS port, BSP and demo application
+├── verif/lockstep/             random programs against an instruction-set model
 └── tests/                      expected golden regression baseline
 ```
 
