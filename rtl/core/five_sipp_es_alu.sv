@@ -94,8 +94,9 @@ module five_sipp_es_bitcount (
   assign count = cpop ? pc : lz;
 endmodule
 
-// Restoring divider, one quotient bit per cycle, skipping the dividend's
-// leading zeros.  `done` stays high until the pipeline consumes the result.
+// Restoring divider, two quotient bits per cycle.  The dividend is first aligned to the
+// divisor, so only quotient bits that can be non-zero are computed.  `done` stays high,
+// with a registered result, until the pipeline consumes it.
 module five_sipp_es_divider (
   input  wire logic        clk, rst,
   input  wire logic        start, kill, hold,
@@ -104,20 +105,28 @@ module five_sipp_es_divider (
   output logic        done,
   output logic [31:0] result
 );
-  typedef enum logic [1:0] { S_IDLE, S_NORM, S_RUN, S_DONE } state_e;
+  typedef enum logic [2:0] { S_IDLE, S_NORM, S_RUN, S_NEG, S_DONE } state_e;
   state_e      state;
-  logic [31:0] num, den, quo, rem;
-  logic [4:0]  idx, msb;
-  logic        neg_q, neg_r, by_zero, want_rem;
+  logic [31:0] num, den, quo, rem, rest;
+  logic [5:0]  cnt;                                  // quotient bits still to compute
+  logic        neg, by_zero, want_rem, a_neg;
 
-  always_comb begin
+  function automatic logic [4:0] msb(input logic [31:0] v);
     msb = 5'd0;
-    for (int i = 1; i < 32; i++) if (num[i]) msb = 5'(i);
-  end
+    for (int i = 1; i < 32; i++) if (v[i]) msb = 5'(i);
+  endfunction
+  wire [5:0]  k     = {1'b0, msb(num)} - {1'b0, msb(den)};   // k[5]: the quotient is 0
+  wire [63:0] align = {32'b0, num} << (5'd31 - k[4:0]);      // remainder starts at num >> (k+1)
 
-  wire [32:0] shifted = {rem, num[idx]};
-  wire        fits    = shifted >= {1'b0, den};
-  wire [32:0] diff    = shifted - {1'b0, den};
+  wire [32:0] s1 = {rem, rest[31]};
+  wire [32:0] d1 = s1 - {1'b0, den};
+  wire [31:0] r1 = d1[32] ? s1[31:0] : d1[31:0];
+  wire [32:0] s2 = {r1, rest[30]};
+  wire [32:0] d2 = s2 - {1'b0, den};
+  wire [31:0] r2 = d2[32] ? s2[31:0] : d2[31:0];
+  wire        one   = (cnt == 6'd1);
+  wire [31:0] rem_n = one ? r1 : r2;
+  wire [31:0] quo_n = one ? {quo[30:0], ~d1[32]} : {quo[29:0], ~d1[32], ~d2[32]};
 
   always_ff @(posedge clk) begin
     if (rst || kill) state <= S_IDLE;
@@ -125,29 +134,37 @@ module five_sipp_es_divider (
       S_IDLE: if (start) begin
         num      <= (is_signed && a[31]) ? -a : a;
         den      <= (is_signed && b[31]) ? -b : b;
-        neg_q    <= is_signed && (a[31] ^ b[31]);
-        neg_r    <= is_signed && a[31];
+        a_neg    <= is_signed && a[31];
+        neg      <= is_signed && (is_rem ? a[31] : (a[31] ^ b[31]));
         by_zero  <= (b == 32'd0);
         want_rem <= is_rem;
-        quo      <= 32'd0;
-        rem      <= 32'd0;
         state    <= S_NORM;
       end
-      S_NORM: begin idx <= msb; state <= S_RUN; end
-      S_RUN: begin
-        rem <= fits ? diff[31:0] : shifted[31:0];
-        quo <= {quo[30:0], fits};
-        if (idx == 5'd0) state <= S_DONE;
-        else             idx   <= idx - 5'd1;
+      S_NORM: begin
+        rem  <= align[63:32];
+        rest <= align[31:0];
+        quo  <= 32'd0;
+        cnt  <= {1'b0, k[4:0]} + 6'd1;
+        // x/0 = -1, x%0 = x; |a| < |b|: 0 and a
+        result <= want_rem ? num : {32{by_zero}};
+        if (by_zero || k[5]) state <= (want_rem && a_neg) ? S_NEG : S_DONE;
+        else                 state <= S_RUN;
       end
+      S_RUN: begin
+        rem    <= rem_n;
+        quo    <= quo_n;
+        rest   <= rest << 2;
+        cnt    <= cnt - 6'd2;
+        result <= want_rem ? rem_n : quo_n;
+        if (cnt <= 6'd2) state <= neg ? S_NEG : S_DONE;
+      end
+      S_NEG: begin result <= -result; state <= S_DONE; end
       S_DONE: if (!hold) state <= S_IDLE;
+      default: state <= S_IDLE;
     endcase
   end
 
-  assign done   = (state == S_DONE);
-  assign result = want_rem ? (neg_r ? -rem : rem)
-                : by_zero  ? 32'hFFFF_FFFF
-                : (neg_q ? -quo : quo);
+  assign done = (state == S_DONE);
 endmodule
 
 `default_nettype wire

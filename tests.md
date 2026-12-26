@@ -141,7 +141,7 @@ The new pipeline gives up a few percent per MHz so that no path is limited to ha
 | Load, store | 1 | Address in EX, data in MEM; one bubble if the next instruction uses a load |
 | Load, store under an active PMP | 2 | S/U-mode, `MPRV`, or any locked entry |
 | MUL, MULH*, DOT8, CLZ/CTZ/CPOP | 1 | Result in MEM; one bubble if the next instruction uses it |
-| DIV, REM | up to 35 | One bit per cycle, skipping the dividend's leading zeros |
+| DIV, REM | 3 - 20 | Two quotient bits per cycle, dividend aligned to the divisor first |
 | Predicted branch, jump, return | 1 | Target buffer, direction counters, return stack |
 | JAL, return or predicted-taken branch missing from the target buffer | 2 | Redirect from ID |
 | Misprediction, trap, xRET, FENCE.I, PMP CSR write | 4 | Registered redirect from EX |
