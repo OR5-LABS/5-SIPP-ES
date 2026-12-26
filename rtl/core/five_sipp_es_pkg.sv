@@ -2,7 +2,7 @@
 // five_sipp_es_pkg.sv — Shared types and constants for the 5-SIPP-ES core
 // ISA   : RV32IMAC_Zicsr_Zbb_Zcb
 // Privi : M + S + U
-// Extras: PMP (8 entries), trap delegation, HPM counters
+// Extras: PMP (8 entries), trap delegation
 // ============================================================================
 
 package five_sipp_es_pkg;

@@ -32,7 +32,7 @@
 | Script | What it tests | PASS lines |
 | :--- | :--- | :---: |
 | `build.sh` | 16 SoC programs: ALU, traps, timer/PLIC/CLIC interrupts, GPIO, PWM, WDT, SPI, Keccak, with 8 negative controls | 17 |
-| `run_directed.sh` | 19 assembly programs in `sw/directed/` | 19 |
+| `run_directed.sh` | 25 assembly programs in `sw/directed/` | 25 |
 | `run_rtos.sh` | FreeRTOS demo and the no-tick control | 2 |
 
 `run_directed.sh` and `run_rtos.sh` need a RISC-V GCC (`RISCV_TC`).
@@ -55,9 +55,10 @@ Suites `rv32ui um ua uc uzbb uzcb mi si` (upstream commit `d11abcf`), run on the
 
 [verif/lockstep](verif/lockstep/run.sh) compares every retired instruction, store and trap with an independent
 instruction-set model: M/S/U modes, delegation, `MPRV`, PMP on code and data, interrupts, CLIC, WFI,
-self-modifying code and data wait states. On this version of the RTL: **2,891,499 instructions, 0 mismatches**
-(seeds 1-25, 200-224, 10000-10039, ... 15000-15039; 10,000 instructions per seed). One seed ended early because
-its program locked the PMP over its own trap handler.
+self-modifying code and data wait states. On this version of the RTL: **3,035,601 instructions, 0 mismatches**
+(seeds 1-25 and 40 seeds each from 4000, 20000, 21000, 22000, 23000, 30000 and 31000; 10,000 instructions per seed).
+Two seeds ended early because their programs locked the PMP over their own trap handler. The model also requires the
+highest-priority pending interrupt; swapping two priorities in the RTL is detected.
 
 ### riscv-arch-test
 
@@ -80,6 +81,8 @@ Each has a program in `sw/directed/` that fails on the previous core and passes 
 | `pmp_tor_lock` | The lower bound of a locked TOR region could be changed |
 | `mprv`, `mpp_warl` | `MPRV` missing; `MPP` accepted the reserved mode 2 |
 | `csr_illegal` | Accesses to CSRs that do not exist did not trap |
+| `mip_seip`, `irq_priority` | `mip.SEIP` could not be written by M-mode, so firmware could not raise it |
+| `csr_warl` | `pmpcfg` kept reserved bits and the reserved R=0/W=1 encoding; `medeleg` kept bits of exceptions that cannot occur; `mhpmcounter3..6` counted although no event was selected |
 | `minstret_read` | An instruction reading `minstret` was not counted |
 | `uart_baud` | The low byte of the baud divisor could not be written |
 | `wdt_reset` | The watchdog's reset request was not connected |

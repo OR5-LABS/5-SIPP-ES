@@ -27,6 +27,8 @@ struct ISS{
   void trap(u32 c,u32 tv,u32 epc){ bool in=c>>31; u32 k=c&31; bool s=pr<3&&(((in?mideleg:medeleg)>>k)&1);
     if(s){sepc=epc;scause=c;stval=tv;mst=(mst&~0x20u)|((mst&2)<<4);mst&=~2u;mst=(mst&~0x100u)|((pr&1)<<8);pr=1;pc=(stvec&~3u)+((in&&(stvec&1))?4*k:0);}
     else{mepc=epc;mcause=c;mtval=tv;mst=(mst&~0x80u)|((mst&8)<<4);mst&=~8u;mst=(mst&~0x1800u)|pr<<11;pr=3;pc=(mtvec&~3u)+((in&&(mtvec&1))?4*k:0);} trapped=true; rv=false; }
+  // the interrupt that must be taken for a set of pending lines, or 0 (MSI 3, MTI 7, SEI 9 are driven)
+  u32 best(u32 lines){ static const u32 ord[]={11,3,7,9,1,5}; for(int lvl=0;lvl<2;lvl++)for(u32 k:ord)if((lines>>k&1)&&(int)(mideleg>>k&1)==lvl&&irq_ok(k))return k; return 0; }
   bool iswfi(){u32 i=rw(pc);return i==0x10500073&&!(pr<3&&(mst>>21&1));}
   bool irq_ok(u32 c){ if(!(mie>>c&1))return false; bool d=mideleg>>c&1; if(!d)return pr<3||(mst&8); return pr==0||(pr==1&&(mst&2)); }
   void irq(u32 c){ if(F&F_OLDWFI&&iswfi())pc+=4; trap(0x80000000u|c,0,pc); }
@@ -38,8 +40,8 @@ struct ISS{
      case 0x3A0:case 0x3A1:{v=0;for(int i=0;i<4;i++)v|=cfg[(a&1)*4+i]<<(8*i);break;} case 0x306:v=mcen;break;case 0x106:v=scen;break;case 0xC02:case 0xC82:if(pr<3&&(!(mcen&4)||(pr==0&&!(scen&4))))return false;v=a==0xC02?(u32)inst:inst>>32;break;case 0xB02:v=(u32)inst;break;case 0xB82:v=inst>>32;break;case 0xF11:case 0xF12:case 0xF14:v=0;break;case 0xF13:v=0x10000;break;
      default: if(a>=0x3B0&&a<0x3B8){v=pa[a-0x3B0];break;} return false;} return true; }
   void csrw(u32 a,u32 v){ switch(a){case 0x100:mst=(mst&~SM)|(v&SM);break;case 0x104:mie=(mie&~mideleg)|(v&mideleg);break;case 0x105:stvec=v&~2u;break;case 0x140:sscr=v;break;case 0x141:sepc=v&~1u;break;case 0x142:scause=v;break;case 0x143:stval=v;break;
-     case 0x300:{u32 k=0x007819AA|((F&F_MPRV)?0x20000:0); u32 o=mst; mst=(mst&~k)|(v&k); if((mst>>11&3)==2)mst=(mst&~0x1800u)|(o&0x1800);break;} case 0x302:medeleg=v&0xB3FF;break;case 0x303:mideleg=v&0x222;break;case 0x304:mie=v&0xAAA;break;case 0x305:mtvec=v&~2u;break;case 0x307:mtvt=v&~63u;break;case 0x306:mcen=v&5;break;case 0x106:scen=v&5;break;case 0x340:mscr=v;break;case 0x341:mepc=v&~1u;break;case 0x342:mcause=v;break;case 0x343:mtval=v;break;
-     case 0x3A0:case 0x3A1:for(int i=0;i<4;i++){int j=(a&1)*4+i;if(!(cfg[j]&0x80))cfg[j]=(v>>(8*i))&((F&F_NOCSR)?0x9F:0xFF);}break;
+     case 0x300:{u32 k=0x007819AA|((F&F_MPRV)?0x20000:0); u32 o=mst; mst=(mst&~k)|(v&k); if((mst>>11&3)==2)mst=(mst&~0x1800u)|(o&0x1800);break;} case 0x302:medeleg=v&0x3FE;break;case 0x303:mideleg=v&0x222;break;case 0x304:mie=v&0xAAA;break;case 0x305:mtvec=v&~2u;break;case 0x307:mtvt=v&~63u;break;case 0x306:mcen=v&5;break;case 0x106:scen=v&5;break;case 0x340:mscr=v;break;case 0x341:mepc=v&~1u;break;case 0x342:mcause=v;break;case 0x343:mtval=v;break;
+     case 0x3A0:case 0x3A1:for(int i=0;i<4;i++){int j=(a&1)*4+i;if(!(cfg[j]&0x80)){ u32 b=(v>>(8*i))&0x9F; if(!(b&1))b&=~2u; cfg[j]=b; }}break;
      default: if(a>=0x3B0&&a<0x3B8){int i=a-0x3B0; bool l=cfg[i]&0x80; if(i<7&&(F&F_TORLOCK)&&(cfg[i+1]&0x80)&&((cfg[i+1]>>3)&3)==1)l=true; if(!l)pa[i]=v;} } }
   static int sx(u32 v,int b){return (s32)(v<<(32-b))>>(32-b);}
   static u32 enc(u32 f7,u32 r2,u32 r1,u32 f3,u32 r,u32 op){return f7<<25|r2<<20|r1<<15|f3<<12|r<<7|op;}
@@ -162,18 +164,18 @@ int main(int argc,char**argv){ int s0=atoi(argv[1]),cnt=atoi(argv[2]); int N=ato
   g.li(5,0x3fffffff); if(!(F&F_NAPOT)){ g.w(G::C(0x3B7,5,1,0)); g.li(5,0x0F000000);} else {g.w(G::C(0x3B7,5,1,0)); g.li(5,0x1F000000);} g.w(G::C(0x3A1,5,1,0));
   u32 loop=g.pc; while(g.pc<(u32)(3000+g.R(9000)))g.block(); g.w(G::Jt((s32)loop-(s32)g.pc,0)); for(u32 a=0x30000;a<0x30200;a++)iss.m[a]=g.g();
   Vdut t{&ctx}; auto*rt=t.rootp; for(u32 a=0;a<MEMB;a+=4)rt->dut__DOT__mem[a/4]=iss.rw(a);
-  std::mt19937 q(s*7+1); std::deque<St> ds; t.rst=1;t.mtip=t.msip=t.seip=0;t.clic_irq=0;t.clic_id=0;t.clic_level=0;t.rdy=1; int n=0,idle=0,tnr=0; int hold[3]={0,0,0}; int rec[32]; memset(rec,0,sizeof rec); int cl=0,cid=0,clv=0,crec=0,ccid=0,cclv=0;
+  std::mt19937 q(s*7+1); std::deque<St> ds; t.rst=1;t.mtip=t.msip=t.seip=0;t.clic_irq=0;t.clic_id=0;t.clic_level=0;t.rdy=1; int n=0,idle=0,tnr=0; u32 lh[3]={0,0,0}; int hold[3]={0,0,0}; int rec[32]; memset(rec,0,sizeof rec); int cl=0,cid=0,clv=0,crec=0,ccid=0,cclv=0;
   u32 hp[16]={0},hi[16]={0}; int hn=0;
   for(u64 c=0;n<N;c++){ t.clk=1;t.eval(); bool claimed=false; t.clk=0; if(c==4)t.rst=0;
    if(F&F_WAIT)t.rdy=(q()%4)!=0;
    if((F&F_IRQ)&&c>400){ for(int k=0;k<3;k++){ if(hold[k])hold[k]--; else if(q()%300==0||(idle>60&&q()%10==0))hold[k]=1+q()%80; } t.mtip=hold[0]>0;t.msip=hold[1]>0;t.seip=hold[2]>0; }
    if((F&F_CLIC)&&c>400){ if(!cl&&q()%250==0){cl=1;cid=1+q()%7;clv=1+q()%255;} t.clic_irq=cl&&clv>t.mil&&((F&F_OLDWFI)?iss.clic_ok(clv):true); t.clic_id=cid;t.clic_level=clv; }
-   t.eval(); if(t.claim)claimed=true; if(c<5)continue; cyc++;
+   t.eval(); lh[2]=lh[1];lh[1]=lh[0];lh[0]=(t.mtip<<7)|(t.msip<<3)|(t.seip<<9); if(t.claim)claimed=true; if(c<5)continue; cyc++;
    if(t.mtip)rec[7]=60;else if(rec[7])rec[7]--; if(t.msip)rec[3]=60;else if(rec[3])rec[3]--; if(t.seip)rec[9]=60;else if(rec[9])rec[9]--;
    if(t.wv){u32 k=0;for(int i=0;i<4;i++)if(t.wb>>i&1)k|=255u<<(8*i);ds.push_back({t.wa,t.wd&k,k});}
    if(t.tev&&++tnr>300){ stuck++; printf("  seed %d: ended at retire %d, trap loop with core and model in agreement (pc=%08x cause=%08x)\n",s,n,t.tpc,t.tca); break; }
    if(t.tev){ idle=0; bool in=t.tca>>31; u32 k=t.tca&31; const char*w=0; u32 p=iss.pc;
-     if(in){ if(!iss.irq_ok(k)||!rec[k])w="interrupt not allowed"; else if(p!=t.tpc)w="interrupt at the wrong instruction"; else{ iss.irq(k);irqs++; } }
+     if(in){ if(!iss.irq_ok(k)||!rec[k])w="interrupt not allowed"; else if(p!=t.tpc)w="interrupt at the wrong instruction"; else if(iss.best(lh[2])!=k)w="not the highest-priority interrupt"; else{ iss.irq(k);irqs++; } }
      else { hp[hn&15]=p;hi[hn&15]=iss.rw(p);hn++; int pr0=iss.pr; iss.step(); if(pr0<3)low++; traps++; u32 ca=iss.pr==1?iss.scause:iss.mcause,tv=iss.pr==1?iss.stval:iss.mtval; if(p!=t.tpc||!iss.trapped)w="unexpected trap"; else if(ca!=t.tca||tv!=t.ttv)w="wrong cause or tval"; }
      if(w){printf("MISMATCH(%s) seed %d retire %d: dut trap pc=%08x cause=%08x tval=%08x | iss pc=%08x raw=%08x pr=%d mcause=%08x mtval=%08x\n",w,s,n,t.tpc,t.tca,t.ttv,p,iss.rw(p),iss.pr,iss.mcause,iss.mtval); for(int k=10;k>0;k--)printf("   pc=%08x raw=%08x\n",hp[(hn-k)&15],hi[(hn-k)&15]); return 1;} }
    if(claimed){crec=1;cl=0;ccid=cid;cclv=clv;}

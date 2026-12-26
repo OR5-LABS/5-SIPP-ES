@@ -12,7 +12,7 @@ Verified in simulation; no ASIC flow and no formal proofs.
 | **PMP**       | 8 entries, NA4/NAPOT/TOR + L; fetch, load, store, AMO; MPRV    |
 | **CLINT**     | mtime, mtimecmp, msip                                          |
 | **PLIC**      | 8 sources (UART TX + RX both routed), M+S contexts             |
-| **Counters**  | mcycle, minstret; mhpm3..6 all count retired instructions      |
+| **Counters**  | mcycle, minstret, cycle, instret; no event counters            |
 | **UART**      | **synthesizable 8-N-1 + sim `$write` hook + runtime baud_div** |
 | **PQC**       | Keccak-f[1600] permutation (no entropy source; LFSR for simulation) |
 | **AI**        | `DOT8 rd, rs1, rs2` — signed int8x4 dot product (1/cycle, 1-cycle use delay) |
