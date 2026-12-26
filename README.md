@@ -22,6 +22,7 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 | :--- | :--- |
 | **ISA** | `RV32IMAC_Zicsr_Zbb_Zcb` |
 | **Microarchitecture** | 5-stage in-order pipeline (`IF` → `ID` → `EX` → `MEM` → `WB`) |
+| **Branch Prediction** | 256 x 2-bit counters + 8-entry return address stack |
 | **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
 | **Interrupt Architecture** | Core-Local Interrupt Controller (CLIC) + PLIC + CLINT |
 | **Security & Cryptography** | Keccak-f[1600] accelerator, TRNG entropy block, 8-entry PMP |
@@ -44,6 +45,8 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 
 ## Resource Utilization
 
+> These figures were measured before the pipeline speed-up changes and have not been re-measured.
+
 Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-100T** (`xc7a100tcsg324-1`) evaluation board.
 
 | Configuration | LUTs | BRAM | DSP |
@@ -54,12 +57,14 @@ Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-
 
 ## Benchmark Metrics
 
-Measured on FPGA **Arty A7-100T**, run at 5 MHz (board clock ÷ 20) so timing closes; scores are per MHz, so they do not depend on the clock.
+Measured on FPGA **Arty A7-100T** at 40 MHz, using a block-RAM benchmark SoC that is not part of this repository.
 
-| Benchmark | FPGA (Arty A7-100T @ 5 MHz) |
-| :--- | :--- |
-| **CoreMark 1.0** (10 iterations) | **2.02 CoreMark/MHz** (493,789 cycles/iter, CPI = 1.568, CRC Validated) |
-| **Dhrystone 2.1** (1,000 runs) | **0.941 DMIPS/MHz** (604,062 cycles, CPI = 1.830) |
+| Benchmark | Score | At 40 MHz | Previous core (simulation, same flags) |
+| :--- | :---: | :---: | :---: |
+| **CoreMark 1.0** | **3.755 CoreMark/MHz** | 150.2 CoreMark | 3.324 |
+| **Dhrystone 2.1** (no inlining) | **1.683 DMIPS/MHz** | 67.3 DMIPS | 1.426 |
+
+Compiler flags are listed in tests.md. These scores are not comparable with figures from other flags or memory setups.
 
 Detailed results: **[tests.md](tests.md)**
 

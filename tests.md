@@ -2,7 +2,7 @@
 
 **Core Identity:** 5-SIPP-ES — 32-bit Microcontroller SoC with RV32IMAC Core, Advanced Interrupts & CLIC  
 **Target Architecture:** `RV32IMAC + Zicsr + Zbb + Zcb + CLIC`  
-**Pipeline Microarchitecture:** 5-Stage In-Order Single-Issue Pipeline (IF/ID/EX/MEM/WB, no branch predictor, S+U privilege) with Vectored Preemptive Fast Interrupts (CLIC) and Edge Peripherals  
+**Pipeline Microarchitecture:** 5-Stage In-Order Single-Issue Pipeline (IF/ID/EX/MEM/WB, IF-stage branch prediction, S+U privilege) with Vectored Preemptive Fast Interrupts (CLIC) and Edge Peripherals  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4  
 **Verification Harness:** Automated deterministic regression (baseline in `tests/expected.txt`)  
@@ -77,6 +77,15 @@ Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite)
 
 All performance numbers reported below represent **measured execution values** taken from runs on the Digilent Arty A7-100T FPGA. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
 
+### Current core (FPGA, Arty A7-100T, 40 MHz)
+
+| Benchmark | Flags (GCC 14.2, `rv32im_zicsr`, `ilp32`) | Score |
+| :--- | :--- | :---: |
+| **CoreMark 1.0** | `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2` | **3.755 CoreMark/MHz** (150.2 CoreMark) |
+| **Dhrystone 2.1** (500,000 runs) | `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2` | **1.683 DMIPS/MHz** (67.3 DMIPS) |
+
+Run on a block-RAM benchmark SoC that is not part of this repository. The figures in the rest of this section are for the previous core on this repository's FPGA wrapper.
+
 ### 1. Measured Industry Benchmarks (FPGA, Arty A7-100T)
 
 | Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
@@ -114,22 +123,24 @@ The 5 MHz clock was chosen deliberately for timing closure. At 25 MHz (40 ns per
 | **RAW Dependent ALU Chain** | `1.00 cyc (Bypassed)` | `1.00 cyc` | EX/MEM->EX and MEM/WB->EX operand forwarding (hazard unit) | **PASS** |
 | **Upper Immediate (LUI, AUIPC)** | `1.00 cyc` | `1.00 cyc` | Single-cycle decode/execute datapath | **PASS** |
 | **Conditional Branch (Fall-Through)** | `1.00 cyc` | `1.00 cyc` | Zero-bubble fall-through execution | **PASS** |
-| **Conditional Branch (Taken)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Branches resolved in EX (no predictor); taken branch redirects fetch and squashes younger IF/ID instructions | **PASS** |
-| **Unconditional Jump (JAL, JALR)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Target computed in EX; redirect and squash of younger instructions | **PASS** |
+| **Conditional Branch (Taken)** | `1.00 - 3.00 cyc` | `1.00 - 3.00 cyc` | Predicted in IF (2-bit counters); EX redirects only on misprediction | **PASS** |
+| **Unconditional Jump (JAL, JALR)** | `1.00 - 3.00 cyc` | `1.00 - 3.00 cyc` | JAL and returns predicted in IF; other JALR redirects from EX | **PASS** |
 | **Load Throughput (0-wait SRAM)** | `1.00 cyc` | `1.00 cyc` | Synchronous memory interface (`dmem_valid` handshake; stalls the pipeline while not valid) | **PASS** |
 | **Load-Use Data Hazard** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | One-cycle load-use interlock bubble (load data is not forwarded from EX/MEM) | **PASS** |
 | **Store Throughput** | `1.00 cyc` | `1.00 cyc` | Store issued from MEM over the `dmem_valid` handshake (no store buffer); pipeline stalls until accepted | **PASS** |
 | **CSR Read / Write Access** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | CSR file read in EX (`WB_CSR` result path); instruction retires through the normal pipeline | **PASS** |
 | **Hardware Multiplier** | `1.00 - 3.00 cyc (DSP backed)` | `1.00 - 3.00 cyc` | Single-cycle combinational multiplier in the ALU (inferred as DSP48 blocks) | **PASS** |
-| **Hardware Divider / Remainder** | `32 - 64 cyc` | `32 - 64 cyc` | Combinational `/` and `%` operators in the ALU (no iterative divider FSM in RTL; synthesized as combinational logic) | **PASS** |
+| **Hardware Divider / Remainder** | `up to 35 cyc` | `up to 35 cyc` | Restoring divider (`five_sipp_es_divider`) that skips the leading zeros of the dividend | **PASS** |
 
 ### Microarchitectural Disclosures & Pipeline Hazards
 
-- **Pipeline Forwarding & Hazards:** Interrupt preemption latency <= 6 cycles. Load-use interlock (1 bubble) and EX/MEM and MEM/WB operand bypassing. Branches and jumps resolve in EX with no branch predictor; atomics (A) use a MEM-stage read-modify-write sequence that stalls the pipeline.
+- **Pipeline Forwarding & Hazards:** Interrupt preemption latency <= 6 cycles. Load-use interlock (1 bubble) and EX/MEM and MEM/WB operand bypassing. Branches and jumps are predicted in IF (2-bit counters, return address stack) and checked in EX; atomics (A) use a MEM-stage read-modify-write sequence that stalls the pipeline.
 
 ---
 
 ## 6. Physical FPGA Implementation & Resource Characterization (Digilent Arty A7-100T)
+
+> Measured before the pipeline speed-up changes; not re-measured.
 
 Synthesized and characterized with **AMD Vivado** targeting the **Digilent Arty A7-100T** FPGA (`xc7a100tcsg324-1`):
 
