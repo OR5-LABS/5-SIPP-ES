@@ -84,27 +84,9 @@ All performance numbers reported below represent **measured execution values** t
 | **CoreMark 1.0** | `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2` | **3.755 CoreMark/MHz** (150.2 CoreMark) |
 | **Dhrystone 2.1** (500,000 runs) | `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2` | **1.683 DMIPS/MHz** (67.3 DMIPS) |
 
-Run on a block-RAM benchmark SoC that is not part of this repository. The figures in the rest of this section are for the previous core on this repository's FPGA wrapper.
+Run on a block-RAM benchmark SoC that is not part of this repository.
 
-### 1. Measured Industry Benchmarks (FPGA, Arty A7-100T)
-
-| Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 4,937,893 | 3,147,297 | 1.569 | **2.02 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
-| **Dhrystone 2.1** | 1,000 runs | 604,062 | 330,036 | 1.830 | **0.941 DMIPS/MHz** (47.109 DMIPS) | **PASS** |
-
-### 2. Measured on FPGA
-
-Measured on Digilent Arty A7-100T (`xc7a100tcsg324-1`) at 5 MHz (100 MHz board clock divided by 20).
-
-The 5 MHz clock was chosen deliberately for timing closure. At 25 MHz (40 ns period) `five_sipp_es_core` (12,580 LUTs) had a worst negative slack of -66.67 ns, which puts its combinational critical path at about 106.7 ns (maximum frequency below 9.4 MHz). Two factors combine: deep unpipelined combinational logic (wide forwarding/bypass multiplexers, decode, ALU, branch and memory-address paths), and the Arty A7 wrapper clocking the instruction and data BRAMs on the falling clock edge to match zero-cycle memory latency, which leaves only a half-cycle (20 ns at 25 MHz) for that path. At 5 MHz (200 ns period, 100 ns half-cycle) timing closes with positive slack and the UART output is clean. CoreMark/MHz and DMIPS/MHz are frequency-normalized, so the 5 MHz run measures the per-MHz architectural performance.
-
-| Benchmark | Parameters | Cycles | CPI | Score |
-| :--- | :--- | :---: | :---: | :--- |
-| **CoreMark 1.0** | 10 iterations | 493,789 cycles/iter | 1.568 | **2.02 CoreMark/MHz** (CRC validated) |
-| **Dhrystone 2.1** | 1,000 runs | 604,062 | 1.830 | **0.941 DMIPS/MHz** |
-
-### 3. Workload Scope & Repertoire Disclosures
+### 1. Workload Scope & Repertoire Disclosures
 
 | Workload Domain | Candidate Benchmark | Status in Repository Repertoire | Architectural Context |
 | :--- | :--- | :---: | :--- |
