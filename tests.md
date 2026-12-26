@@ -93,6 +93,19 @@ with a port variant that has no tick timer, so it stopped at the first tick.
 
 ## 4. Benchmark Characterization & Measured Performance Values
 
+### Board results
+
+Measured on a Digilent Arty A7-100T at 85 MHz (RTL commit `bd99d6e`), code and data in on-chip block RAM, GCC 14.2.0.
+
+| Benchmark | Per MHz | At 85 MHz | Previous RTL, at 40 MHz |
+| :--- | :---: | :---: | :---: |
+| **CoreMark 1.0**, `rv32im` | **3.662 CoreMark/MHz** | 311.3 CoreMark | 3.755 (150.2) |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.679 DMIPS/MHz** | 142.7 DMIPS | 1.683 (67.3) |
+
+CoreMark ran 4,250 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). scores built with other flags or memory systems are not directly comparable.
+
+### Simulation (short runs)
+
 Simulation of `fpga/arty_bench` (rising-edge block RAM, no wait states), GCC 14.2.0, unmodified EEMBC sources.
 These are short runs: all CRCs match, but CoreMark requires at least 10 seconds for a reportable score.
 Board results are **pending**.

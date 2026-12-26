@@ -47,19 +47,27 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 
 ## Resource Utilization
 
-**Pending.** The core was rewritten for synchronous (rising-edge) memories and has not been
-synthesized yet. Earlier figures (12,580 LUTs) belong to the previous core and no longer apply.
+Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 85 MHz, timing met (WNS +0.000 ns, WHS +0.030 ns).
+
+| Configuration | LUTs | Registers | BRAM | DSP |
+| :--- | :---: | :---: | :---: | :---: |
+| **Core** (`RV32IMAC_Zbb_Zcb`, M/S/U, PMP, CLIC interface) | 5,801 | 2,022 | 0 | 4 |
+| Whole benchmark design (core, 96 KB RAM, UART) | 5,863 | 2,157 | 24 | 4 |
 
 ---
 
 ## Benchmark Metrics
 
-**Pending on hardware.** The benchmark SoC, firmware sources and scripts are in
-[fpga/arty_bench/](fpga/arty_bench/): a rising-edge block-RAM SoC and the unmodified EEMBC
-CoreMark sources. Simulation results are in [tests.md](tests.md).
+Measured on a Digilent Arty A7-100T at 85 MHz (RTL commit `bd99d6e`), code and data in on-chip block RAM, GCC 14.2.0.
 
-The previous core scored 3.755 CoreMark/MHz and 1.683 DMIPS/MHz at 40 MHz on the Arty A7-100T,
-using block RAM clocked on the falling edge.
+| Benchmark | Per MHz | At 85 MHz | Previous RTL, at 40 MHz |
+| :--- | :---: | :---: | :---: |
+| **CoreMark 1.0**, `rv32im` | **3.662 CoreMark/MHz** | 311.3 CoreMark | 3.755 (150.2) |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.679 DMIPS/MHz** | 142.7 DMIPS | 1.683 (67.3) |
+
+CoreMark ran 4,250 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
+
+Detailed results: **[tests.md](tests.md)**
 
 ---
 
