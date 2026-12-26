@@ -5,7 +5,6 @@
 ../../rtl/core/five_sipp_es_compress.sv
 ../../rtl/core/five_sipp_es_csr.sv
 ../../rtl/core/five_sipp_es_decode.sv
-../../rtl/core/five_sipp_es_hazard.sv
 ../../rtl/core/five_sipp_es_pmp.sv
 ../../rtl/core/five_sipp_es_regfile.sv
 ../../rtl/core/five_sipp_es_core.sv
@@ -13,7 +12,7 @@
 ../../rtl/soc/five_sipp_es_clint.sv
 ../../rtl/soc/five_sipp_es_keccak.sv
 ../../rtl/soc/five_sipp_es_plic.sv
-../../rtl/soc/five_sipp_es_trng.sv
+../../rtl/soc/five_sipp_es_prng.sv
 ../../rtl/soc/five_sipp_es_uart.sv
 ../../rtl/soc/five_sipp_es_soc.sv
 ../common/common_reset_sync.sv

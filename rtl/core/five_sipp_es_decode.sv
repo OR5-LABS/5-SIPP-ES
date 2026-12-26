@@ -265,7 +265,7 @@ module five_sipp_es_decode
                          ctrl.is_illegal = 1'b1;
               12'h102: if (priv == PRIV_U)         // SRET: S or M only
                          ctrl.is_illegal = 1'b1;
-              12'h105: ;                           // WFI (treated as NOP)
+              12'h105: ;                           // WFI (parks the core until an interrupt is pending)
               default: begin
                 // SFENCE.VMA: opcode field is 12'h120 + rs2/rs1; treat as NOP if M/S
                 if (instr[31:25] == 7'b000_1001 && priv != PRIV_U) begin
@@ -275,6 +275,9 @@ module five_sipp_es_decode
                 end
               end
             endcase
+            // rd must be x0; rs1 too, except for SFENCE.VMA (its rs1/rs2 are operands)
+            if (rd != 5'd0 || (rs1 != 5'd0 && instr[31:25] != 7'b000_1001))
+              ctrl.is_illegal = 1'b1;
           end
           default: ctrl.is_illegal = 1'b1;
         endcase
@@ -302,7 +305,10 @@ module five_sipp_es_decode
           ctrl.use_imm   = 1'b1;       // address = rs1 + 0 (imm stays 0)
           ctrl.mem_width = MW_WORD;
           case (amo_op)
-            5'b00010: begin // LR.W
+            5'b00010: if (rs2 != 5'd0) begin   // LR.W requires rs2 = x0
+              ctrl.is_illegal = 1'b1;
+              ctrl.is_amo     = 1'b0;
+            end else begin // LR.W
               ctrl.mem_read  = 1'b1;
               ctrl.is_load   = 1'b1;
               ctrl.reg_write = 1'b1;

@@ -70,7 +70,6 @@ if [ ! -f sim/tb_five_sipp_es ] || [ -n "$(find rtl/ tb/ -newer sim/tb_five_sipp
     rtl/core/five_sipp_es_regfile.sv \
     rtl/core/five_sipp_es_decode.sv \
     rtl/core/five_sipp_es_compress.sv \
-    rtl/core/five_sipp_es_hazard.sv \
     rtl/core/five_sipp_es_pmp.sv \
     rtl/core/five_sipp_es_csr.sv \
     rtl/core/five_sipp_es_core.sv \
@@ -80,7 +79,7 @@ if [ ! -f sim/tb_five_sipp_es ] || [ -n "$(find rtl/ tb/ -newer sim/tb_five_sipp
     rtl/soc/five_sipp_es_plic.sv \
     rtl/soc/five_sipp_es_clic.sv \
     rtl/soc/five_sipp_es_keccak.sv \
-    rtl/soc/five_sipp_es_trng.sv \
+    rtl/soc/five_sipp_es_prng.sv \
     rtl/soc/five_sipp_es_gpio.sv \
     rtl/soc/five_sipp_es_pwm.sv \
     rtl/soc/five_sipp_es_wdt.sv \

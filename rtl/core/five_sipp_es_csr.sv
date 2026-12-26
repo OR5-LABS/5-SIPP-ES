@@ -61,10 +61,9 @@ module five_sipp_es_csr
   input  logic [3:0]  clic_trap_id,
   input  logic [7:0]  clic_trap_level,
 
-  // Counters: +1 when an instruction leaves EX without a trap, -1 when a
-  // counted instruction then takes a MEM-stage (load/store) exception.
+  // Counters: +1 when an instruction leaves EX without a trap (every trap is
+  // resolved in EX, so it is then certain to retire).
   input  logic        instret_inc,
-  input  logic        instret_dec,
 
   // PMP outputs to PMP unit
   // (packed: Icarus 12 does not propagate unpacked-array output ports)
@@ -72,6 +71,9 @@ module five_sipp_es_csr
   output logic [PMP_N-1:0][31:0] pmpaddr_out,
 
   // Privilege
+  output priv_t       data_priv_out,   // privilege of loads/stores (mstatus.MPRV)
+  output logic        pmp_active,      // the PMP can deny a load/store right now
+  output logic        mie_out,         // mstatus.MIE
   output priv_t       priv_out
 );
 
@@ -128,7 +130,8 @@ module five_sipp_es_csr
   //   bit [12:11] MPP
   //   bit 19 MXR   — ignored (no MMU) but writable; SUM is read-only 0
   //   bit 20 TVM, bit 21 TW, bit 22 TSR (enforced in five_sipp_es_core)
-  localparam logic [31:0] MSTATUS_WMASK   = 32'h0078_19AA;
+  //   bit 17 MPRV  (loads/stores use the privilege in MPP)
+  localparam logic [31:0] MSTATUS_WMASK   = 32'h007A_19AA;
   // sstatus view bits
   localparam logic [31:0] SSTATUS_RMASK   = 32'h0008_0122;
   localparam logic [31:0] SSTATUS_WMASK   = 32'h0008_0122;
@@ -266,7 +269,20 @@ module five_sipp_es_csr
       ADDR_MARCHID  : csr_rdata = 32'h0;
       ADDR_MIMPID   : csr_rdata = 32'h0001_0000;  // 'five_sipp_es v1'
 
-      default       : csr_rdata = 32'h0;
+      default       : begin
+        csr_rdata = 32'h0;
+        // Implemented as read-only zero; everything else does not exist and traps.
+        csr_illegal = !((csr_addr == 12'h106) || (csr_addr == 12'h10A) ||          // scounteren, senvcfg
+                        (csr_addr == 12'h306) || (csr_addr == 12'h30A) ||          // mcounteren, menvcfg
+                        (csr_addr == 12'h310) || (csr_addr == 12'h31A) ||          // mstatush, menvcfgh
+                        (csr_addr == 12'h320) ||                                   // mcountinhibit
+                        (csr_addr >= 12'h323 && csr_addr <= 12'h33F) ||            // mhpmevent3..31
+                        (csr_addr >= 12'hB07 && csr_addr <= 12'hB1F) ||            // mhpmcounter7..31
+                        (csr_addr >= 12'hB87 && csr_addr <= 12'hB9F) ||
+                        (csr_addr == 12'h3A2) || (csr_addr == 12'h3A3) ||          // pmpcfg2..3
+                        (csr_addr >= 12'h3B8 && csr_addr <= 12'h3BF) ||            // pmpaddr8..15
+                        (csr_addr == 12'hF15));                                    // mconfigptr
+      end
     endcase
   end
 
@@ -385,6 +401,14 @@ module five_sipp_es_csr
   assign tw_out   = mstatus_r[21];
 
   assign priv_out = priv_r;
+  assign mie_out  = mstatus_r[3];
+  assign data_priv_out = mstatus_r[17] ? priv_t'(mstatus_r[12:11]) : priv_r;
+  // M-mode accesses are only restricted by locked entries, so without one there is
+  // nothing to look up.
+  always_comb begin
+    pmp_active = (data_priv_out != PRIV_M);
+    for (int k = 0; k < PMP_N; k++) pmp_active |= pmpcfg_r[k][7];
+  end
   assign mtvt_out = {mtvt_r[31:6], 6'b000000};   // 64-byte aligned base
 
   // --------------------------------------------------------------------------
@@ -399,6 +423,10 @@ module five_sipp_es_csr
   endgenerate
 
   // --------------------------------------------------------------------------
+  wire [7:0] pmp_cfg_above   = (csr_addr[2:0] == 3'd7) ? 8'h0 : pmpcfg_r[csr_addr[2:0] + 3'd1];
+  wire       pmp_addr_locked = pmpcfg_r[csr_addr[2:0]][7] ||
+                               (pmp_cfg_above[7] && pmp_cfg_above[4:3] == PMP_TOR);
+
   // Sequential
   // --------------------------------------------------------------------------
   integer pi;
@@ -446,12 +474,6 @@ module five_sipp_es_csr
         mhpm4_r    <= mhpm4_r    + 64'h1;
         mhpm5_r    <= mhpm5_r    + 64'h1;
         mhpm6_r    <= mhpm6_r    + 64'h1;
-      end else if (instret_dec) begin
-        minstret_r <= minstret_r - 64'h1;
-        mhpm3_r    <= mhpm3_r    - 64'h1;
-        mhpm4_r    <= mhpm4_r    - 64'h1;
-        mhpm5_r    <= mhpm5_r    - 64'h1;
-        mhpm6_r    <= mhpm6_r    - 64'h1;
       end
 
       // ---- CLIC interrupt accept (hardware-vectored, level-preemptive) ----
@@ -499,6 +521,7 @@ module five_sipp_es_csr
         mstatus_r[3]     <= mstatus_r[7];        // MIE  = MPIE
         mstatus_r[7]     <= 1'b1;                // MPIE = 1
         mstatus_r[12:11] <= 2'b00;               // MPP  = U
+        if (mstatus_r[12:11] != 2'b11) mstatus_r[17] <= 1'b0;   // MPRV = 0 below M
         priv_r           <= priv_t'(mstatus_r[12:11]);
         // pop the CLIC running-level stack (restore the preempted handler's
         // level, or 0 = thread mode when the stack is empty).
@@ -514,13 +537,17 @@ module five_sipp_es_csr
         mstatus_r[1]     <= mstatus_r[5];        // SIE  = SPIE
         mstatus_r[5]     <= 1'b1;                // SPIE = 1
         mstatus_r[8]     <= 1'b0;                // SPP  = U
+        mstatus_r[17]    <= 1'b0;                // MPRV = 0 (never returns to M)
         priv_r           <= priv_t'({1'b0, mstatus_r[8]});
       end
       // ---- Normal CSR write ----
       else if (csr_we) begin
         case (csr_addr)
-          ADDR_MSTATUS  : mstatus_r <= (mstatus_r & ~MSTATUS_WMASK) |
-                                       (csr_new   &  MSTATUS_WMASK);
+          ADDR_MSTATUS  : begin
+            mstatus_r <= (mstatus_r & ~MSTATUS_WMASK) | (csr_new & MSTATUS_WMASK);
+            // MPP is WARL: the reserved mode 2'b10 leaves it unchanged
+            if (csr_new[12:11] == 2'b10) mstatus_r[12:11] <= mstatus_r[12:11];
+          end
           ADDR_SSTATUS  : mstatus_r <= (mstatus_r & ~SSTATUS_WMASK) |
                                        (csr_new   &  SSTATUS_WMASK);
           ADDR_MEDELEG  : medeleg_r <= csr_new & 32'h0000_B3FF;   // exception causes 0..11 (some)
@@ -541,28 +568,15 @@ module five_sipp_es_csr
           ADDR_SCAUSE   : scause_r  <= csr_new;
           ADDR_STVAL    : stval_r   <= csr_new;
           ADDR_SATP     : ;                                       // no MMU
-          ADDR_PMPCFG0  : begin
-            // each byte locks ignored at write time except L-bit gating: a locked entry
-            // discards further writes to its cfg byte
-            if (!pmpcfg_r[0][7]) pmpcfg_r[0] <= csr_new[ 7: 0];
-            if (!pmpcfg_r[1][7]) pmpcfg_r[1] <= csr_new[15: 8];
-            if (!pmpcfg_r[2][7]) pmpcfg_r[2] <= csr_new[23:16];
-            if (!pmpcfg_r[3][7]) pmpcfg_r[3] <= csr_new[31:24];
-          end
-          ADDR_PMPCFG1  : begin
-            if (!pmpcfg_r[4][7]) pmpcfg_r[4] <= csr_new[ 7: 0];
-            if (!pmpcfg_r[5][7]) pmpcfg_r[5] <= csr_new[15: 8];
-            if (!pmpcfg_r[6][7]) pmpcfg_r[6] <= csr_new[23:16];
-            if (!pmpcfg_r[7][7]) pmpcfg_r[7] <= csr_new[31:24];
-          end
-          12'h3B0: if (!pmpcfg_r[0][7]) pmpaddr_r[0] <= csr_new;
-          12'h3B1: if (!pmpcfg_r[1][7]) pmpaddr_r[1] <= csr_new;
-          12'h3B2: if (!pmpcfg_r[2][7]) pmpaddr_r[2] <= csr_new;
-          12'h3B3: if (!pmpcfg_r[3][7]) pmpaddr_r[3] <= csr_new;
-          12'h3B4: if (!pmpcfg_r[4][7]) pmpaddr_r[4] <= csr_new;
-          12'h3B5: if (!pmpcfg_r[5][7]) pmpaddr_r[5] <= csr_new;
-          12'h3B6: if (!pmpcfg_r[6][7]) pmpaddr_r[6] <= csr_new;
-          12'h3B7: if (!pmpcfg_r[7][7]) pmpaddr_r[7] <= csr_new;
+          // A locked entry ignores writes to its cfg byte and address. A locked TOR
+          // entry also locks the address below it, which is its lower bound.
+          // cfg bits 6:5 are reserved and read as zero.
+          ADDR_PMPCFG0  : for (int k = 0; k < 4; k++)
+                            if (!pmpcfg_r[k][7])   pmpcfg_r[k]   <= csr_new[8*k +: 8] & 8'h9F;
+          ADDR_PMPCFG1  : for (int k = 0; k < 4; k++)
+                            if (!pmpcfg_r[k+4][7]) pmpcfg_r[k+4] <= csr_new[8*k +: 8] & 8'h9F;
+          12'h3B0, 12'h3B1, 12'h3B2, 12'h3B3, 12'h3B4, 12'h3B5, 12'h3B6, 12'h3B7:
+            if (!pmp_addr_locked) pmpaddr_r[csr_addr[2:0]] <= csr_new;
           ADDR_MCYCLE   : mcycle_r[31:0]    <= csr_new;
           ADDR_MCYCLEH  : mcycle_r[63:32]   <= csr_new;
           ADDR_MINSTRET : minstret_r[31:0]  <= csr_new;

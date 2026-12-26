@@ -1,20 +1,19 @@
 # =============================================================================
 # five_sipp_es_arty_a7.tcl — Vivado batch flow to a BITSTREAM for the Arty A7-100T.
-#   vivado -mode batch -source five_sipp_es_arty_a7.tcl -tclargs <REPO>/cores <BUILD_DIR>
+#   vivado -mode batch -source five_sipp_es_arty_a7.tcl -tclargs <REPO> <BUILD_DIR>
 #
-# Before running, generate the firmware image and copy it into <BUILD_DIR> as
-# firmware.mem (the IRAM $readmemh init). For example, from sw/:
-#   ./build_c.sh five_sipp_es selftest.c     # or use a five_sipp_es smoke hex
-#   cp build/prog.hex <BUILD_DIR>/firmware.mem
+# <REPO> is this repository. Before running, copy a firmware image to
+# <BUILD_DIR>/firmware.mem (the IRAM $readmemh init), for example:
+#   python3 programs/build_smoke.py && cp programs/build/smoke.hex <BUILD_DIR>/firmware.mem
 # (The .mem must be one 32-bit hex word per line — same format as our .hex.)
 # =============================================================================
 if {[llength $argv] != 2} {
-  puts "Usage: vivado -mode batch -source five_sipp_es_arty_a7.tcl -tclargs <REPO>/cores <BUILD_DIR>"
+  puts "Usage: vivado -mode batch -source five_sipp_es_arty_a7.tcl -tclargs <REPO> <BUILD_DIR>"
   exit 1
 }
 set root      [lindex $argv 0]
 set build_dir [lindex $argv 1]
-set fpga_dir  $root/five_sipp_es/fpga/arty_a7
+set fpga_dir  $root/fpga/arty_a7
 set part      xc7a100tcsg324-1
 
 file mkdir $build_dir
@@ -43,6 +42,7 @@ place_design
 route_design
 report_utilization     -file $build_dir/util.rpt
 report_timing_summary  -file $build_dir/timing.rpt
+if {[get_property SLACK [get_timing_paths -max_paths 1 -setup]] < 0} { puts "ERROR: timing not met"; exit 1 }
 write_bitstream -force  $build_dir/five_sipp_es_arty_a7.bit
 puts "DONE: $build_dir/five_sipp_es_arty_a7.bit"
 # Program: open_hw_manager; or  openFPGALoader -b arty_a7_100t five_sipp_es_arty_a7.bit

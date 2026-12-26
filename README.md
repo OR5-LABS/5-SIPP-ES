@@ -12,7 +12,7 @@
 
 </div>
 
-A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVerilog. It pairs a 5-stage pipeline with Supervisor/User mode support, hardware-vectored interrupts (CLIC + PLIC + CLINT), bit-manipulation and compressed extensions (`Zbb`, `Zcb`), post-quantum cryptographic acceleration (Keccak-f[1600] and TRNG), and an embedded peripheral suite.
+A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVerilog. It pairs a 5-stage pipeline with Supervisor/User mode support, hardware-vectored preemptive interrupts (a CLIC-style controller) plus PLIC and CLINT, bit-manipulation and compressed extensions (`Zbb`, `Zcb`), a Keccak-f[1600] accelerator, and an embedded peripheral suite.
 
 ---
 
@@ -20,14 +20,16 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 
 | | |
 | :--- | :--- |
-| **ISA** | `RV32IMAC_Zicsr_Zbb_Zcb` |
+| **ISA** | `RV32IMAC_Zicsr_Zifencei_Zbb_Zcb` + custom `DOT8` |
 | **Microarchitecture** | 5-stage in-order pipeline (`IF` → `ID` → `EX` → `MEM` → `WB`) |
-| **Branch Prediction** | 256 x 2-bit counters + 8-entry return address stack |
+| **Branch Prediction** | 256 x 2-bit counters, 128-entry branch target buffer, 8-entry return address stack |
 | **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
-| **Interrupt Architecture** | Core-Local Interrupt Controller (CLIC) + PLIC + CLINT |
-| **Security & Cryptography** | Keccak-f[1600] accelerator, TRNG entropy block, 8-entry PMP |
+| **Interrupt Architecture** | CLIC-style controller (own register map, not the ratified CLIC memory map) + PLIC + CLINT |
+| **Memory Protection** | 8-entry PMP on instruction fetch, loads, stores and atomics; `mstatus.MPRV` |
+| **Cryptography** | Keccak-f[1600] accelerator (24 cycles per permutation). **No entropy source**: the SoC contains a deterministic LFSR for reproducible simulation only |
 | **Peripherals** | UART, SPI Master, GPIO (atomic SET/CLR/TGL), PWM/Timer, Watchdog (WDT) |
-| **Bus Interfaces** | Integrated SoC interconnect with memory-mapped peripheral bus |
+| **Bus Interfaces** | Synchronous-read instruction and data ports (address one clock before data); memory-mapped peripherals. No AXI/AHB bridge |
+| **Debug** | None (no JTAG or Debug Module); the core has a retirement trace port |
 | **Target FPGA** | Digilent Arty A7-100T |
 
 ---
@@ -35,38 +37,29 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 ## Features
 
 - **5-Stage Pipelined Execution:** Single-issue `IF → ID → EX → MEM → WB` pipeline with full operand forwarding, hardware multiply/divide (`M`), atomics (`A`), and load-use hazard detection
-- **Advanced Code Compression (`C` & `Zcb`) & Bitmanip (`Zbb`):** Halfword-granular fetch with straddle handling, full `Zcb` expansion (`c.lbu`, `c.lh`, `c.lhu`, `c.sb`, `c.sh`, `c.mul`, `c.zext.*`, `c.sext.*`, `c.not`), and full combinational `Zbb` ALU support
-- **Dual Interrupt Controllers:** Hardware-vectored, level-preemptive **CLIC** (`mtvt`) alongside standard **CLINT** (`mtime`/`mtimecmp`/`msip`) and **PLIC**
-- **Hardware Cryptography & PQC:** Memory-mapped Keccak-f[1600] permutation engine and hardware TRNG entropy harvester
-- **Microcontroller Peripherals:** Full-duplex UART, SPI Master (Mode 0), 8-bit GPIO, PWM/Timer, and Watchdog Timer (WDT)
-- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, tested on Digilent Arty A7-100T and verified across Verilator and Vivado
+- **Advanced Code Compression (`C` & `Zcb`) & Bitmanip (`Zbb`):** Halfword-granular fetch with straddle handling, full `Zcb` expansion (`c.lbu`, `c.lh`, `c.lhu`, `c.sb`, `c.sh`, `c.mul`, `c.zext.*`, `c.sext.*`, `c.not`), and `Zbb`
+- **Dual Interrupt Controllers:** Hardware-vectored, level-preemptive CLIC-style controller (`mtvt`, gated by `mstatus.MIE` in M-mode) alongside **CLINT** (`mtime`/`mtimecmp`/`msip`) and a minimal **PLIC**
+- **Keccak accelerator:** Memory-mapped Keccak-f[1600] permutation engine, the core of SHA-3 and SHAKE. The pseudo-random block next to it is a fixed-seed LFSR: never use it for keys
+- **Microcontroller Peripherals:** Full-duplex UART, SPI Master (Mode 0), 8-bit GPIO, PWM/Timer, and Watchdog Timer (WDT, interrupt or SoC reset)
+- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, simulated with Verilator. The rising-edge memory version of the core has not been run on a board yet
 
 ---
 
 ## Resource Utilization
 
-> These figures were measured before the pipeline speed-up changes and have not been re-measured.
-
-Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-100T** (`xc7a100tcsg324-1`) evaluation board.
-
-| Configuration | LUTs | BRAM | DSP |
-| :--- | :---: | :---: | :---: |
-| **Default** (`RV32IMAC_Zicsr_Zbb_Zcb`) | 12,580 | 0 | 12 |
+**Pending.** The core was rewritten for synchronous (rising-edge) memories and has not been
+synthesized yet. Earlier figures (12,580 LUTs) belong to the previous core and no longer apply.
 
 ---
 
 ## Benchmark Metrics
 
-Measured on FPGA **Arty A7-100T** at 40 MHz, using a block-RAM benchmark SoC that is not part of this repository.
+**Pending on hardware.** The benchmark SoC, firmware sources and scripts are in
+[fpga/arty_bench/](fpga/arty_bench/): a rising-edge block-RAM SoC and the unmodified EEMBC
+CoreMark sources. Simulation results are in [tests.md](tests.md).
 
-| Benchmark | Score | At 40 MHz | Previous core (simulation, same flags) |
-| :--- | :---: | :---: | :---: |
-| **CoreMark 1.0** | **3.755 CoreMark/MHz** | 150.2 CoreMark | 3.324 |
-| **Dhrystone 2.1** (no inlining) | **1.683 DMIPS/MHz** | 67.3 DMIPS | 1.426 |
-
-Compiler flags are listed in tests.md. These scores are not comparable with figures from other flags or memory setups.
-
-Detailed results: **[tests.md](tests.md)**
+The previous core scored 3.755 CoreMark/MHz and 1.683 DMIPS/MHz at 40 MHz on the Arty A7-100T,
+using block RAM clocked on the falling edge.
 
 ---
 
@@ -91,7 +84,7 @@ A single top-level **Makefile** covers the most common workflows. For fine-grain
 
 ```bash
 make              # compile Verilator simulator + run 16-test SoC gate
-make test         # full regression battery checked against tests/expected.txt
+make test         # gate, directed tests and FreeRTOS, checked against tests/expected.txt
 make clean        # remove build and simulation artifacts
 make help         # list all targets
 ```
@@ -101,6 +94,8 @@ make help         # list all targets
 ```bash
 ./build.sh                 # SoC self-checking gate (16 programs)
 ./build.sh clean           # remove build artifacts
+./run_directed.sh          # directed privilege, PMP, trap, CLIC and peripheral tests
+./run_rtos.sh              # FreeRTOS demo and its no-tick control
 ./run_tests.sh             # run every test and compare with tests/expected.txt
 ./run_tests.sh --baseline  # re-record the regression baseline
 ```
@@ -121,10 +116,11 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 ├── tests.md                    comprehensive verification & test report
 ├── rtl/
 │   ├── core/                   processor pipeline, ALU, CSR, PMP, decoder, expander
-│   └── soc/                    SoC top, BRAM, CLINT, PLIC, CLIC, UART, SPI, GPIO, PWM, WDT, Keccak, TRNG
+│   └── soc/                    SoC top, BRAM, CLINT, PLIC, CLIC, UART, SPI, GPIO, PWM, WDT, Keccak, PRNG (LFSR)
 ├── tb/                         self-checking SystemVerilog testbenches
-├── fpga/                       FPGA build scripts and constraints (Arty A7-100T)
+├── fpga/                       Arty A7-100T wrapper; arty_bench/ = benchmark SoC and scripts
 ├── programs/                   self-checking SoC test programs (Python generators)
+├── sw/directed/                self-checking assembly tests
 ├── rtos/                       FreeRTOS port, BSP and demo application
 └── tests/                      expected golden regression baseline
 ```

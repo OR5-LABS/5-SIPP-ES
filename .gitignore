@@ -51,3 +51,8 @@ sw/vivado*
 *.rpt
 sw/firmware.mem
 /build/
+
+# benchmark harness source lives in a directory called sim/
+!fpga/arty_bench/sim/
+fpga/arty_bench/build/
+fpga/arty_bench/results/

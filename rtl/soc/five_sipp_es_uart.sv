@@ -30,10 +30,10 @@ module five_sipp_es_uart #(
   input  logic       clk, rst,
   // CPU bus (byte access)
   input  logic [3:0] addr,
-  input  logic [7:0] wdata,
+  input  logic [15:0] wdata,     // [7:0] TX byte; [15:0] baud_div
   input  logic       we,
   input  logic       re,
-  output logic [7:0] rdata,
+  output logic [15:0] rdata,
   // Real serial pins (FPGA / tape-out)
   output logic       serial_tx,
   input  logic       serial_rx,
@@ -73,12 +73,12 @@ module five_sipp_es_uart #(
       tx_irq <= 1'b0;
       if (tx_load) begin
         // {stop=1, data[7:0], start=0} -- LSB shifted first
-        tx_shift     <= {1'b1, wdata, 1'b0};
+        tx_shift     <= {1'b1, wdata[7:0], 1'b0};
         tx_bit_count <= 4'd10;
         tx_baud_cnt  <= baud_div - 1;
         tx_busy_q    <= 1'b1;
         // synthesis translate_off
-        $write("%c", wdata);
+        $write("%c", wdata[7:0]);
         // synthesis translate_on
       end else if (tx_busy_q) begin
         if (tx_baud_cnt == 16'd0) begin
@@ -165,7 +165,7 @@ module five_sipp_es_uart #(
   // -------------------------------------------------------------------------
   always_ff @(posedge clk) begin
     if (rst) baud_div <= BAUD_DIV_RST[15:0];
-    else if (we && addr[3:2] == 2'b10) baud_div <= {wdata, baud_div[7:0]};  // low byte each write
+    else if (we && addr[3:2] == 2'b10) baud_div <= wdata;
   end
 
   // -------------------------------------------------------------------------
@@ -173,10 +173,10 @@ module five_sipp_es_uart #(
   // -------------------------------------------------------------------------
   always_comb begin
     case (addr[3:2])
-      2'b00:   rdata = {4'b0, rx_overrun_q, ~tx_busy_q, rx_ready_q, tx_busy_q};
-      2'b01:   rdata = rx_data_q;
-      2'b10:   rdata = baud_div[7:0];
-      default: rdata = 8'h0;
+      2'b00:   rdata = {12'b0, rx_overrun_q, ~tx_busy_q, rx_ready_q, tx_busy_q};
+      2'b01:   rdata = {8'h0, rx_data_q};
+      2'b10:   rdata = baud_div;
+      default: rdata = 16'h0;
     endcase
   end
 

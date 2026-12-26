@@ -12,7 +12,7 @@
 //   0x1400_0000               : SPI master (mode 0)
 //   0x2000_0000               : Tohost (write-only: tb watches for halt code)
 //   0x3000_0000 - 0x3000_0FFF : Keccak-f[1600] accelerator (PQC)
-//   0x3000_1000 - 0x3000_100F : TRNG (PQC)
+//   0x3000_1000 - 0x3000_100F : PRNG (LFSR test source, not for key generation)
 //   0x8000_0000 - 0x8000_FFFF : DRAM (64 KB)
 //
 // The "tohost" word at 0x2000_0000 is the standard riscv-tests handshake: when
@@ -36,16 +36,42 @@ module five_sipp_es_soc #(
   output logic        halted_o,
   // Real serial pins -- exposed for FPGA tops.  Tie rx high in TB.
   output logic        serial_tx,
-  input  logic        serial_rx
+  input  logic        serial_rx,
+  // Peripheral pins.  gpio_dir[i] = 1 means gpio_out[i] should drive the pad.
+  output logic [7:0]  gpio_out, gpio_dir,
+  input  logic [7:0]  gpio_in,
+  output logic        spi_sck, spi_mosi, spi_cs_n,
+  input  logic        spi_miso,
+  output logic        pwm_out
 );
 
   import five_sipp_es_pkg::*;
+
+  // The watchdog can reset the whole SoC (its registers included); memory contents survive.
+  logic wdt_rst_req, wdt_rst_q, sys_rst;
+  always_ff @(posedge clk) wdt_rst_q <= wdt_rst_req && !rst;
+  assign sys_rst = rst || wdt_rst_q;
 
   // Core <-> mem buses
   logic [31:0] imem_addr, imem_rdata;
   logic [31:0] dmem_addr, dmem_wdata, dmem_rdata;
   logic [3:0]  dmem_be;
-  logic        dmem_we, dmem_re, dmem_valid;
+  logic        dmem_we, dmem_re;
+
+  // The core drives an address phase (ap_*) and samples the data one clock later.
+  // The RAMs take the address phase directly.  The peripherals see it registered
+  // (dmem_*), i.e. in the data phase, so their reads (including reads with side
+  // effects) answer combinationally in the cycle the core samples dmem_rdata.
+  logic [31:0] ap_addr, ap_wdata;
+  logic [3:0]  ap_be;
+  logic        ap_we, ap_re;
+  always_ff @(posedge clk) begin
+    dmem_addr  <= ap_addr;
+    dmem_wdata <= ap_wdata;
+    dmem_be    <= ap_be;
+    dmem_we    <= ap_we && !sys_rst;
+    dmem_re    <= ap_re && !sys_rst;
+  end
 
   logic        mtip, msip, meip, seip;
 
@@ -63,15 +89,17 @@ module five_sipp_es_soc #(
   logic [3:0]  clic_claim_id;
 
   five_sipp_es_core #(.RESET_ADDR(32'h0000_0000)) u_core (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .imem_addr(imem_addr), .imem_rdata(imem_rdata),
-    .dmem_addr(dmem_addr), .dmem_wdata(dmem_wdata),
-    .dmem_be(dmem_be),     .dmem_we(dmem_we),     .dmem_re(dmem_re),
-    .dmem_rdata(dmem_rdata), .dmem_valid(dmem_valid),
+    .dmem_addr(ap_addr), .dmem_wdata(ap_wdata),
+    .dmem_be(ap_be),     .dmem_we(ap_we),     .dmem_re(ap_re),
+    .dmem_rdata(dmem_rdata), .dmem_valid(1'b1),
     .mtip(mtip), .msip(msip), .meip(meip), .seip(seip),
     .clic_irq(clic_irq), .clic_id(clic_id), .clic_level(clic_level),
     .clic_mil(clic_mil), .clic_mtvt(clic_mtvt),
     .clic_claim(clic_claim), .clic_claim_id(clic_claim_id),
+    .retire_valid(), .retire_pc(), .retire_instr(),
+    .retire_rd_we(), .retire_rd(), .retire_rd_val(),
     .halted(halted_o)
   );
 
@@ -79,12 +107,12 @@ module five_sipp_es_soc #(
   // Decoder
   // -------------------------------------------------------------------------
   logic iram_sel, dram_sel, uart_sel, clint_sel, plic_sel, tohost_sel;
-  logic keccak_sel, trng_sel, clic_sel;
+  logic keccak_sel, prng_sel, clic_sel;
   logic gpio_sel, pwm_sel, wdt_sel, spi_sel;
   always_comb begin
     iram_sel = 1'b0; dram_sel = 1'b0; uart_sel = 1'b0;
     clint_sel = 1'b0; plic_sel = 1'b0; tohost_sel = 1'b0;
-    keccak_sel = 1'b0; trng_sel = 1'b0; clic_sel = 1'b0;
+    keccak_sel = 1'b0; prng_sel = 1'b0; clic_sel = 1'b0;
     gpio_sel = 1'b0; pwm_sel = 1'b0; wdt_sel = 1'b0; spi_sel = 1'b0;
     casez (dmem_addr[31:24])
       8'h00:   iram_sel  = (dmem_addr[23:16] == 8'h00);
@@ -98,9 +126,9 @@ module five_sipp_es_soc #(
       8'h14:   spi_sel   = 1'b1;                 // 0x1400_0000 SPI
       8'h20:   tohost_sel = (dmem_addr[23:0] == 24'h0);
       8'h30: begin
-        // 0x3000_0xxx → Keccak ; 0x3000_1xxx → TRNG
+        // 0x3000_0xxx → Keccak ; 0x3000_1xxx → PRNG
         if (dmem_addr[23:12] == 12'h000) keccak_sel = 1'b1;
-        if (dmem_addr[23:12] == 12'h001) trng_sel   = 1'b1;
+        if (dmem_addr[23:12] == 12'h001) prng_sel   = 1'b1;
       end
       8'h80:   dram_sel  = (dmem_addr[23:16] == 8'h00);
       default: ;
@@ -111,37 +139,35 @@ module five_sipp_es_soc #(
   // IRAM
   // -------------------------------------------------------------------------
   logic [31:0] iram_b_rdata;
-  logic        iram_b_valid;
   five_sipp_es_bram #(.DEPTH(IRAM_WORDS), .MEMFILE(MEMFILE)) u_iram (
-    .clk(clk), .rst(rst),
+    .clk(clk),
     .a_addr(imem_addr),    .a_rdata(imem_rdata),
-    .b_addr(dmem_addr),    .b_wdata(dmem_wdata),  .b_be(dmem_be),
-    .b_we(dmem_we && iram_sel), .b_re(dmem_re && iram_sel),
-    .b_rdata(iram_b_rdata), .b_valid(iram_b_valid)
+    .b_addr(ap_addr),      .b_wdata(ap_wdata),  .b_be(ap_be),
+    .b_we(ap_we && !sys_rst && (ap_addr[31:16] == 16'h0000)),
+    .b_rdata(iram_b_rdata)
   );
 
   // -------------------------------------------------------------------------
   // DRAM
   // -------------------------------------------------------------------------
   logic [31:0] dram_b_rdata;
-  logic        dram_b_valid;
   five_sipp_es_bram #(.DEPTH(DRAM_WORDS)) u_dram (
-    .clk(clk), .rst(rst),
+    .clk(clk),
     .a_addr(32'h0), .a_rdata(/*unused*/),
-    .b_addr(dmem_addr),    .b_wdata(dmem_wdata),  .b_be(dmem_be),
-    .b_we(dmem_we && dram_sel), .b_re(dmem_re && dram_sel),
-    .b_rdata(dram_b_rdata), .b_valid(dram_b_valid)
+    .b_addr(ap_addr),      .b_wdata(ap_wdata),  .b_be(ap_be),
+    .b_we(ap_we && !sys_rst && (ap_addr[31:16] == 16'h8000)),
+    .b_rdata(dram_b_rdata)
   );
 
   // -------------------------------------------------------------------------
   // UART
   // -------------------------------------------------------------------------
-  logic [7:0] uart_rdata;
+  logic [15:0] uart_rdata;
   logic       uart_tx_irq, uart_rx_irq;
   five_sipp_es_uart #(.CLK_HZ(CLK_HZ), .BAUD(UART_BAUD)) u_uart (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[3:0]),
-    .wdata(dmem_wdata[7:0]),
+    .wdata(dmem_wdata[15:0]),
     .we(dmem_we && uart_sel),
     .re(dmem_re && uart_sel),
     .rdata(uart_rdata),
@@ -156,7 +182,7 @@ module five_sipp_es_soc #(
   // -------------------------------------------------------------------------
   logic [31:0] clint_rdata;
   five_sipp_es_clint u_clint (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[15:0]),
     .wdata(dmem_wdata),
     .we(dmem_we && clint_sel),
@@ -174,7 +200,7 @@ module five_sipp_es_soc #(
   // -------------------------------------------------------------------------
   logic [7:0] swirq_pulse;
   always_ff @(posedge clk) begin
-    if (rst) swirq_pulse <= 8'h0;
+    if (sys_rst) swirq_pulse <= 8'h0;
     else if (dmem_we && (dmem_addr == 32'h2000_2000)) swirq_pulse <= dmem_wdata[7:0];
     else swirq_pulse <= 8'h0;   // one-cycle pulse
   end
@@ -199,7 +225,7 @@ module five_sipp_es_soc #(
   end
 
   five_sipp_es_plic #(.N_SOURCES(8)) u_plic (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[23:0]),
     .wdata(dmem_wdata),
     .we(dmem_we && plic_sel),
@@ -216,7 +242,7 @@ module five_sipp_es_soc #(
   // -------------------------------------------------------------------------
   logic [31:0] clic_rdata;
   five_sipp_es_clic #(.N_IRQ(8)) u_clic (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[15:0]),
     .wdata(dmem_wdata),
     .we(dmem_we && clic_sel),
@@ -232,7 +258,7 @@ module five_sipp_es_soc #(
   logic [31:0] keccak_rdata;
   logic        keccak_busy;
   five_sipp_es_keccak u_keccak (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[11:0]),
     .wdata(dmem_wdata),
     .we(dmem_we && keccak_sel),
@@ -241,44 +267,38 @@ module five_sipp_es_soc #(
   );
 
   // -------------------------------------------------------------------------
-  // TRNG (PQC entropy source)
+  // Pseudo-random number source: a deterministic LFSR, NOT an entropy source.
   // -------------------------------------------------------------------------
-  logic [31:0] trng_rdata;
-  five_sipp_es_trng u_trng (
-    .clk(clk), .rst(rst),
+  logic [31:0] prng_rdata;
+  five_sipp_es_prng u_prng (
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[3:0]),
     .wdata(dmem_wdata),
-    .we(dmem_we && trng_sel),
-    .re(dmem_re && trng_sel),
-    .rdata(trng_rdata)
+    .we(dmem_we && prng_sel),
+    .re(dmem_re && prng_sel),
+    .rdata(prng_rdata)
   );
 
   // -------------------------------------------------------------------------
-  // GPIO — N-bit input/output/direction.  For self-contained simulation the
-  // output pins are looped back onto the input pins (gpio_in = gpio_out), so a
-  // program can drive OUT and read it back on IN.  On FPGA these connect to
-  // real pads.
+  // GPIO: out / in / direction with atomic set-clear-toggle
   // -------------------------------------------------------------------------
   localparam int GPIO_W = 8;
   logic [31:0]        gpio_rdata;
-  logic [GPIO_W-1:0]  gpio_out, gpio_dir, gpio_in;
   five_sipp_es_gpio #(.WIDTH(GPIO_W)) u_gpio (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[4:0]),
     .wdata(dmem_wdata),
     .we(dmem_we && gpio_sel),
     .rdata(gpio_rdata),
     .gpio_out(gpio_out), .gpio_dir(gpio_dir), .gpio_in(gpio_in)
   );
-  assign gpio_in = gpio_out;              // sim loopback out -> in
 
   // -------------------------------------------------------------------------
   // PWM / general timer — periodic interrupt distinct from CLINT mtimer.
   // -------------------------------------------------------------------------
   logic [31:0] pwm_rdata;
-  logic        pwm_out;
   five_sipp_es_pwm u_pwm (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[4:0]),
     .wdata(dmem_wdata),
     .we(dmem_we && pwm_sel),
@@ -290,9 +310,8 @@ module five_sipp_es_soc #(
   // Watchdog — kick or it fires (interrupt + reset request).
   // -------------------------------------------------------------------------
   logic [31:0] wdt_rdata;
-  logic        wdt_rst_req;
   five_sipp_es_wdt u_wdt (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[4:0]),
     .wdata(dmem_wdata),
     .we(dmem_we && wdt_sel),
@@ -301,14 +320,11 @@ module five_sipp_es_soc #(
   );
 
   // -------------------------------------------------------------------------
-  // SPI master — MOSI looped back to MISO in sim so a program can send a byte
-  // and read the identical byte back (loopback self-test).  On FPGA these are
-  // real pins.
+  // SPI master (mode 0)
   // -------------------------------------------------------------------------
   logic [31:0] spi_rdata;
-  logic        spi_sck, spi_mosi, spi_miso, spi_cs_n;
   five_sipp_es_spi u_spi (
-    .clk(clk), .rst(rst),
+    .clk(clk), .rst(sys_rst),
     .addr(dmem_addr[3:0]),
     .wdata(dmem_wdata),
     .we(dmem_we && spi_sel),
@@ -317,42 +333,38 @@ module five_sipp_es_soc #(
     .spi_sck(spi_sck), .spi_mosi(spi_mosi),
     .spi_miso(spi_miso), .spi_cs_n(spi_cs_n)
   );
-  assign spi_miso = spi_mosi;             // sim loopback mosi -> miso
 
   // -------------------------------------------------------------------------
-  // Read mux / valid
+  // Read mux
   // -------------------------------------------------------------------------
   always_comb begin
     dmem_rdata = 32'h0;
-    dmem_valid = 1'b0;
     if (iram_sel) begin
-      dmem_rdata = iram_b_rdata; dmem_valid = iram_b_valid;
+      dmem_rdata = iram_b_rdata;
     end else if (dram_sel) begin
-      dmem_rdata = dram_b_rdata; dmem_valid = dram_b_valid;
+      dmem_rdata = dram_b_rdata;
     end else if (uart_sel) begin
-      dmem_rdata = {24'h0, uart_rdata}; dmem_valid = 1'b1;
+      dmem_rdata = {16'h0, uart_rdata};
     end else if (clint_sel) begin
-      dmem_rdata = clint_rdata; dmem_valid = 1'b1;
+      dmem_rdata = clint_rdata;
     end else if (plic_sel) begin
-      dmem_rdata = plic_rdata; dmem_valid = 1'b1;
+      dmem_rdata = plic_rdata;
     end else if (clic_sel) begin
-      dmem_rdata = clic_rdata; dmem_valid = 1'b1;
+      dmem_rdata = clic_rdata;
     end else if (keccak_sel) begin
-      dmem_rdata = keccak_rdata; dmem_valid = 1'b1;
-    end else if (trng_sel) begin
-      dmem_rdata = trng_rdata; dmem_valid = 1'b1;
+      dmem_rdata = keccak_rdata;
+    end else if (prng_sel) begin
+      dmem_rdata = prng_rdata;
     end else if (gpio_sel) begin
-      dmem_rdata = gpio_rdata; dmem_valid = 1'b1;
+      dmem_rdata = gpio_rdata;
     end else if (pwm_sel) begin
-      dmem_rdata = pwm_rdata; dmem_valid = 1'b1;
+      dmem_rdata = pwm_rdata;
     end else if (wdt_sel) begin
-      dmem_rdata = wdt_rdata; dmem_valid = 1'b1;
+      dmem_rdata = wdt_rdata;
     end else if (spi_sel) begin
-      dmem_rdata = spi_rdata; dmem_valid = 1'b1;
+      dmem_rdata = spi_rdata;
     end else if (tohost_sel) begin
-      dmem_rdata = 32'h0; dmem_valid = 1'b1;
-    end else begin
-      dmem_valid = 1'b1;
+      dmem_rdata = 32'h0;
     end
   end
 
@@ -360,7 +372,7 @@ module five_sipp_es_soc #(
   // tohost — testbench handshake
   // -------------------------------------------------------------------------
   always_ff @(posedge clk) begin
-    if (rst) begin
+    if (sys_rst) begin
       tohost    <= 32'h0;
       tohost_we <= 1'b0;
     end else begin
@@ -376,7 +388,7 @@ module five_sipp_es_soc #(
   // LEDs
   // -------------------------------------------------------------------------
   always_ff @(posedge clk) begin
-    if (rst) leds <= 8'h0;
+    if (sys_rst) leds <= 8'h0;
     else if (dmem_we && (dmem_addr == 32'h2000_1000)) leds <= dmem_wdata[7:0];
   end
 

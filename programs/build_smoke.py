@@ -290,12 +290,12 @@ pc = emit(pc,
 bne_pc_6 = pc
 pc = emit(pc, bne(10, 0, 0))
 
-# Test 7: TRNG — read two random words, check they're not equal
-TRNG = 0x30001000
-pc = emit(pc, *li32(11, TRNG))
+# Test 7: PRNG -- read two words, check they're not equal
+PRNG = 0x30001000
+pc = emit(pc, *li32(11, PRNG))
 pc = emit(pc,
-    lw  (12, 11, 0),                   # x12 = TRNG read
-    lw  (13, 11, 0),                   # x13 = TRNG read (next value)
+    lw  (12, 11, 0),                   # x12 = PRNG read
+    lw  (13, 11, 0),                   # x13 = PRNG read (next value)
     sub (14, 13, 12),                  # x14 = diff (must be nonzero)
 )
 # If x14 == 0 → FAIL. Use BEQ branching to FAIL (patched below).
@@ -359,7 +359,7 @@ patch_bne(bne_pc_3, FAIL_PC, 23)
 patch_bne(bne_pc_4, FAIL_PC, 26)
 patch_bne(bne_pc_5, FAIL_PC, 30)
 patch_bne(bne_pc_6, FAIL_PC, 10)
-# Test 7: branch to FAIL if TRNG diff == 0
+# Test 7: branch to FAIL if PRNG diff == 0
 prog[beq_pc_7] = beq(14, 0, FAIL_PC - beq_pc_7)
 patch_bne(bne_pc_8, FAIL_PC, 20)
 

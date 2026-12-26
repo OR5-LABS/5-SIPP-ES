@@ -18,7 +18,7 @@ SIZE="${TP}riscv-none-elf-size"
 
 K=FreeRTOS-Kernel
 PORT=$K/portable/GCC/RISC-V
-CHIPX=$PORT/chip_specific_extensions/RISCV_no_extensions
+CHIPX=$PORT/chip_specific_extensions/RV32I_CLINT_no_extensions
 
 ARCH="-march=rv32imac_zicsr -mabi=ilp32"
 INCLUDES="-I bsp -I $K/include -I $PORT -I $CHIPX"
@@ -46,7 +46,7 @@ build_one() {  # <suffix> <extra-cflags>
   echo "==== building freertos${suffix} (${extra:-default}) ===="
   "$CC" $CFLAGS $extra $COMMON_C $COMMON_S $APP_C $LDFLAGS $LIBS -o "$elf"
   "$OBJCOPY" -O binary "$elf" "$bin"
-  python bin2hex.py "$bin" "$hex"
+  python3 bin2hex.py "$bin" "$hex"
   "$SIZE" "$elf"
   "$OBJDUMP" -d "$elf" > "build/freertos${suffix}.dis" 2>/dev/null || true
 }

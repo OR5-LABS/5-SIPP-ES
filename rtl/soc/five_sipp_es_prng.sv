@@ -1,20 +1,20 @@
 // ============================================================================
-// five_sipp_es_trng.sv — Pseudo-TRNG for simulation (LFSR-based)
+// five_sipp_es_prng.sv -- Deterministic pseudo-random number source (32-bit LFSR).
 //
-// In production this block would be replaced by a real entropy source
-// (ring-oscillator jitter sampler, metastable latch array, etc.).  For
-// simulation we expose a deterministic 32-bit LFSR stream so PQC key-gen
-// flows are reproducible.
+// NOT AN ENTROPY SOURCE.  The sequence starts from a fixed constant after every
+// reset and is fully predictable: 32 output bits reveal the whole state.  It exists
+// so that simulations are reproducible.  Never derive keys, nonces or masks from it.
+// A product needs a real entropy source (with health tests) in its place.
 //
 // Memory map (offset within block base):
 //   0x00 R  rand    — read pulls the next 32-bit word and advances the LFSR
 //   0x04 W  seed    — write 32-bit reseed value
-//   0x08 R  status  — bit 0: ready (always 1 in sim)
+//   0x08 R  status  — bit 0: ready (always 1)
 // ============================================================================
 
 `default_nettype none
 
-module five_sipp_es_trng (
+module five_sipp_es_prng (
   input  logic        clk, rst,
   input  logic [3:0]  addr,
   input  logic [31:0] wdata,

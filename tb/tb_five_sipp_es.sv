@@ -24,6 +24,8 @@ module tb_five_sipp_es;
   logic serial_tx;
   logic serial_rx;
   assign serial_rx = 1'b1;
+  logic [7:0] gpio_out, gpio_dir;
+  logic       spi_loop;
 
   // Sim UART: pick CLK_HZ == BAUD so BAUD_DIV_RST = 1 (TX shifts in ~10 cycles).
   five_sipp_es_assertions u_assert (
@@ -55,7 +57,10 @@ module tb_five_sipp_es;
     .tohost(tohost), .tohost_we(tohost_we),
     .halted_o(halted),
     .serial_tx(serial_tx),
-    .serial_rx(serial_rx)
+    .serial_rx(serial_rx),
+    .gpio_out(gpio_out), .gpio_dir(gpio_dir), .gpio_in(gpio_out),   // loopback for the self-tests
+    .spi_sck(), .spi_mosi(spi_loop), .spi_cs_n(), .spi_miso(spi_loop),
+    .pwm_out()
   );
 
   // VCD dump (skip with +NOVCD, for faster runs)

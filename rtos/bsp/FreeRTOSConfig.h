@@ -19,8 +19,9 @@
 
 /* --- Core / tick --- */
 #define configCPU_CLOCK_HZ             ( 1000000UL )   /* nominal */
-#define configTICK_RATE_HZ            ( ( TickType_t ) 3125 )
-/* => 1000000/3125 = 320 core cycles per preemptive tick. */
+#define configTICK_RATE_HZ            ( ( TickType_t ) 500 )
+/* => 1000000/500 = 2000 core cycles per tick. A tick costs three context switches in this
+ * demo (it wakes the supervisor), so a much shorter period would starve the tasks. */
 
 #define configUSE_PREEMPTION           1
 #define configUSE_TIME_SLICING         1

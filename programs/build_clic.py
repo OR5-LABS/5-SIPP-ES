@@ -8,7 +8,8 @@ The CLIC (Core-Local Interrupt Controller) lives at 0x0300_0000 with, per id:
 The core does HARDWARE VECTORING: on accept it reads the handler address from
 mem[mtvt + id*4] (mtvt is CSR 0x307) and jumps there.  It tracks a running
 interrupt level; the CLIC only offers an interrupt whose level strictly exceeds
-the running level, giving level-based PREEMPTION.
+the running level, giving level-based PREEMPTION.  As for every M-mode interrupt,
+mstatus.MIE must be set: a preemptible handler saves mepc/mstatus and sets MIE.
 
 We use two ids:
   LOW  id=2, level=1
@@ -335,7 +336,8 @@ if MODE in ("pos", "noen"):
     hc = emit(hc, sw(6, 7, 0))                        # SAVE_STS = mstatus
     # append LOW
     hc = emit_trace_append(hc, LOW_ID, 24)
-    # raise HIGH -> should preempt into HIGH_H
+    # mepc/mstatus are saved: allow preemption, then raise HIGH -> HIGH_H
+    hc = emit(hc, csrrsi(0, MSTATUS, 8))
     hc = emit(hc, *li32(6, CLIC_IP(HIGH_ID)))
     hc = emit(hc, addi(7, 0, 1))
     hc = emit(hc, sw(7, 6, 0))                        # clicintip[HIGH]=1
@@ -400,6 +402,8 @@ elif MODE == "nopre":
     hc = emit(hc, csrrs(6, MSTATUS, 0))
     hc = emit(hc, *li32(7, SAVE_STS))
     hc = emit(hc, sw(6, 7, 0))
+    # MIE on, so only the level gate can hold LOW back
+    hc = emit(hc, csrrsi(0, MSTATUS, 8))
     # raise LOW (lower level) -> must be held pending, no preempt
     hc = emit(hc, *li32(26, CLIC_IP(LOW_ID)))
     hc = emit(hc, addi(27, 0, 1))
