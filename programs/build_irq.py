@@ -7,7 +7,7 @@ Positive test (default, writes irq.hex):
   4. read mtime, program mtimecmp a few hundred cycles ahead
   5. WFI  -> core parks (low-power) until the timer interrupt fires
   6. timer ISR: verify mcause == 0x80000007, write MAGIC to sentinel,
-     disarm the timer (mtimecmp = ~0), advance mepc past the WFI, mret
+     disarm the timer (mtimecmp = ~0), mret (mepc is already past the WFI)
   7. main reloads the sentinel; if == MAGIC -> store PASS(1) to tohost,
      else store FAIL(2).
 
@@ -165,7 +165,7 @@ prog[bne_fail] = bne(15, 0, FAIL_PC - bne_fail)
 
 # ============================ HANDLER at 0x400 ==============================
 # Verify mcause == 0x80000007 (M timer).  Set sentinel = MAGIC, disarm timer,
-# advance mepc past WFI, mret.
+# return with mret.
 hc = HANDLER
 hc = emit(hc, csrrs(31, MCAUSE, 0))             # x31 = mcause
 hc = emit(hc, *li32(30, CAUSE_MTIMER))          # x30 = 0x80000007
@@ -185,10 +185,7 @@ hc = emit(hc, sw(26, 27, 4))                    # hi = ~0
 hc = emit(hc, sw(26, 27, 0))                    # lo = ~0
 
 SKIP_PC = hc
-# advance mepc past WFI (mepc += 4), mret
-hc = emit(hc, csrrs(25, MEPC, 0))               # x25 = mepc
-hc = emit(hc, addi(25, 25, 4))                  # x25 += 4
-hc = emit(hc, csrrw(0, MEPC, 25))               # mepc = x25
+# mepc already holds the resume address (WFI + 4), so just return
 hc = emit(hc, mret())
 
 prog[skip_at] = bne(31, 30, SKIP_PC - skip_at)
