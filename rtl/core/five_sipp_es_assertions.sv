@@ -6,25 +6,25 @@
 `default_nettype none
 
 module five_sipp_es_assertions (
-  input  logic        clk, rst,
-  input  logic [31:0] pc_if,
-  input  logic [31:0] ifid_pc,
-  input  logic        ifid_valid,
-  input  logic [31:0] idex_pc,
-  input  logic        idex_valid,
-  input  logic        ex_redirect,
-  input  logic [31:0] ex_target,
-  input  logic        trap_en_csr,
-  input  logic [31:0] csr_tvec,
-  input  logic [31:0] csr_epc,
-  input  logic        wb_reg_we,
-  input  logic [4:0]  wb_rd,
-  input  logic [31:0] wb_wdata,
-  input  logic        dmem_we,
-  input  logic        dmem_re,
-  input  logic [3:0]  dmem_be,
-  input  logic [1:0]  priv_bits,
-  input  logic        halted
+  input  wire logic        clk, rst,
+  input  wire logic [31:0] pc_if,
+  input  wire logic [31:0] ifid_pc,
+  input  wire logic        ifid_valid,
+  input  wire logic [31:0] idex_pc,
+  input  wire logic        idex_valid,
+  input  wire logic        ex_redirect,
+  input  wire logic [31:0] ex_target,
+  input  wire logic        trap_en_csr,
+  input  wire logic [31:0] csr_tvec,
+  input  wire logic [31:0] csr_epc,
+  input  wire logic        wb_reg_we,
+  input  wire logic [4:0]  wb_rd,
+  input  wire logic [31:0] wb_wdata,
+  input  wire logic        dmem_we,
+  input  wire logic        dmem_re,
+  input  wire logic [3:0]  dmem_be,
+  input  wire logic [1:0]  priv_bits,
+  input  wire logic        halted
 );
 
   // Startup grace period: first ~20 cycles after reset deasserts, pipeline

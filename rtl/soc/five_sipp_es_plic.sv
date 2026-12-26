@@ -23,14 +23,14 @@
 module five_sipp_es_plic #(
   parameter int N_SOURCES = 8
 )(
-  input  logic        clk, rst,
-  input  logic [23:0] addr,         // PLIC-local offset
-  input  logic [31:0] wdata,
-  input  logic        we,
-  input  logic        re,
+  input  wire logic        clk, rst,
+  input  wire logic [23:0] addr,         // PLIC-local offset
+  input  wire logic [31:0] wdata,
+  input  wire logic        we,
+  input  wire logic        re,
   output logic [31:0] rdata,
   // Source-side interrupt requests (level-triggered)
-  input  logic [N_SOURCES-1:0] src,
+  input  wire logic [N_SOURCES-1:0] src,
   // Targets
   output logic        meip,
   output logic        seip

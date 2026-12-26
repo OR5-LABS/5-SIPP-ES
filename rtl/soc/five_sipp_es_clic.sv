@@ -24,23 +24,23 @@
 module five_sipp_es_clic #(
   parameter int N_IRQ = 8            // number of CLIC interrupt ids
 )(
-  input  logic        clk, rst,
+  input  wire logic        clk, rst,
 
   // Data-bus register interface
-  input  logic [15:0] addr,          // CLIC-local byte offset
-  input  logic [31:0] wdata,
-  input  logic        we,
+  input  wire logic [15:0] addr,          // CLIC-local byte offset
+  input  wire logic [31:0] wdata,
+  input  wire logic        we,
   output logic [31:0] rdata,
 
   // Core-facing interrupt offer
-  input  logic [7:0]  mil_in,        // core's current running interrupt level
+  input  wire logic [7:0]  mil_in,        // core's current running interrupt level
   output logic        irq,           // an interrupt is offered (already level-gated)
   output logic [3:0]  irq_id,        // its id
   output logic [7:0]  irq_level,     // its level (= clicintctl of that id)
 
   // Accept handshake from core (one-cycle pulse) — clears that id's pending
-  input  logic        claim,
-  input  logic [3:0]  claim_id
+  input  wire logic        claim,
+  input  wire logic [3:0]  claim_id
 );
 
   localparam int IDW = 4;            // id width (N_IRQ <= 16)

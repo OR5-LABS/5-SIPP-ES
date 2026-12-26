@@ -10,13 +10,13 @@ module five_sipp_es_bram #(
   parameter int DEPTH = 16384,           // 64 KB
   parameter     MEMFILE = ""             // optional $readmemh init image (FPGA)
 )(
-  input  logic        clk,
-  input  logic [31:0] a_addr,
+  input  wire logic        clk,
+  input  wire logic [31:0] a_addr,
   output logic [31:0] a_rdata,
-  input  logic [31:0] b_addr,
-  input  logic [31:0] b_wdata,
-  input  logic [3:0]  b_be,
-  input  logic        b_we,
+  input  wire logic [31:0] b_addr,
+  input  wire logic [31:0] b_wdata,
+  input  wire logic [3:0]  b_be,
+  input  wire logic        b_we,
   output logic [31:0] b_rdata
 );
   localparam int AW = $clog2(DEPTH);

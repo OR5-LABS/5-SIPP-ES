@@ -33,10 +33,10 @@ module five_sipp_es_core
   parameter int unsigned BHT_BITS   = 8,    // 2-bit direction counters: 2^BHT_BITS
   parameter int unsigned BTB_BITS   = 7     // direct-mapped target buffer: 2^BTB_BITS
 )(
-  input  logic        clk, rst,
+  input  wire logic        clk, rst,
   // Instruction memory (synchronous read)
   output logic [31:0] imem_addr,
-  input  logic [31:0] imem_rdata,
+  input  wire logic [31:0] imem_rdata,
   // Data memory: address phase ...
   output logic [31:0] dmem_addr,
   output logic [31:0] dmem_wdata,
@@ -44,14 +44,14 @@ module five_sipp_es_core
   output logic        dmem_we,
   output logic        dmem_re,
   // ... and data phase, one or more clocks later
-  input  logic [31:0] dmem_rdata,
-  input  logic        dmem_valid,
+  input  wire logic [31:0] dmem_rdata,
+  input  wire logic        dmem_valid,
   // Interrupts
-  input  logic        mtip, msip, meip, seip,
+  input  wire logic        mtip, msip, meip, seip,
   // ----- CLIC (Core-Local Interrupt Controller) -----
-  input  logic        clic_irq,       // level-gated interrupt offered by CLIC
-  input  logic [3:0]  clic_id,        // its id
-  input  logic [7:0]  clic_level,     // its level
+  input  wire logic        clic_irq,       // level-gated interrupt offered by CLIC
+  input  wire logic [3:0]  clic_id,        // its id
+  input  wire logic [7:0]  clic_level,     // its level
   output logic [7:0]  clic_mil,       // core's current running interrupt level
   output logic [31:0] clic_mtvt,      // vector-table base (mtvt), exported for wiring
   output logic        clic_claim,     // one-cycle accept pulse

@@ -12,9 +12,9 @@
 module five_sipp_es_alu
   import five_sipp_es_pkg::*;
 (
-  input  logic [31:0] a,
-  input  logic [31:0] b,
-  input  alu_op_t     op,
+  input  wire logic [31:0] a,
+  input  wire logic [31:0] b,
+  input  wire alu_op_t     op,
   output logic [31:0] result
 );
 
@@ -70,8 +70,8 @@ endmodule
 // CLZ / CTZ / CPOP, evaluated in MEM from a registered operand.
 // ----------------------------------------------------------------------------
 module five_sipp_es_bitcount (
-  input  logic [31:0] a,          // operand (bit-reversed by the core for CTZ)
-  input  logic        cpop,
+  input  wire logic [31:0] a,          // operand (bit-reversed by the core for CTZ)
+  input  wire logic        cpop,
   output logic [5:0]  count
 );
   // leading zeros: one-hot free binary search
@@ -97,10 +97,10 @@ endmodule
 // Restoring divider, one quotient bit per cycle, skipping the dividend's
 // leading zeros.  `done` stays high until the pipeline consumes the result.
 module five_sipp_es_divider (
-  input  logic        clk, rst,
-  input  logic        start, kill, hold,
-  input  logic        is_signed, is_rem,
-  input  logic [31:0] a, b,
+  input  wire logic        clk, rst,
+  input  wire logic        start, kill, hold,
+  input  wire logic        is_signed, is_rem,
+  input  wire logic [31:0] a, b,
   output logic        done,
   output logic [31:0] result
 );

@@ -27,16 +27,16 @@ module five_sipp_es_uart #(
   parameter int BAUD         = 115_200,
   parameter int BAUD_DIV_RST = CLK_HZ / BAUD
 )(
-  input  logic       clk, rst,
+  input  wire logic       clk, rst,
   // CPU bus (byte access)
-  input  logic [3:0] addr,
-  input  logic [15:0] wdata,     // [7:0] TX byte; [15:0] baud_div
-  input  logic       we,
-  input  logic       re,
+  input  wire logic [3:0] addr,
+  input  wire logic [15:0] wdata,     // [7:0] TX byte; [15:0] baud_div
+  input  wire logic       we,
+  input  wire logic       re,
   output logic [15:0] rdata,
   // Real serial pins (FPGA / tape-out)
   output logic       serial_tx,
-  input  logic       serial_rx,
+  input  wire logic       serial_rx,
   // Interrupts
   output logic       tx_irq,    // pulses when TX shifter empties
   output logic       rx_irq     // pulses when a new byte arrives

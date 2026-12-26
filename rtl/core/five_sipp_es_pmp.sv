@@ -16,10 +16,10 @@
 module five_sipp_es_pmp
   import five_sipp_es_pkg::*;
 (
-  input  logic [PMP_N-1:0][7:0]  pmpcfg,
-  input  logic [PMP_N-1:0][31:0] pmpaddr,
-  input  logic [31:2] addr,
-  input  priv_t       priv,
+  input  wire logic [PMP_N-1:0][7:0]  pmpcfg,
+  input  wire logic [PMP_N-1:0][31:0] pmpaddr,
+  input  wire logic [31:2] addr,
+  input  wire priv_t       priv,
   output logic        allow_r, allow_w, allow_x
 );
 

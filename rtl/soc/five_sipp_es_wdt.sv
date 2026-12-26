@@ -22,10 +22,10 @@
 `default_nettype none
 
 module five_sipp_es_wdt (
-  input  logic        clk, rst,
-  input  logic [4:0]  addr,
-  input  logic [31:0] wdata,
-  input  logic        we,
+  input  wire logic        clk, rst,
+  input  wire logic [4:0]  addr,
+  input  wire logic [31:0] wdata,
+  input  wire logic        we,
   output logic [31:0] rdata,
   output logic        irq,
   output logic        rst_req

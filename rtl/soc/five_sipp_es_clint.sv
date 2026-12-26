@@ -12,10 +12,10 @@
 `default_nettype none
 
 module five_sipp_es_clint (
-  input  logic        clk, rst,
-  input  logic [15:0] addr,
-  input  logic [31:0] wdata,
-  input  logic        we,
+  input  wire logic        clk, rst,
+  input  wire logic [15:0] addr,
+  input  wire logic [31:0] wdata,
+  input  wire logic        we,
   output logic [31:0] rdata,
   output logic        mtip, msip
 );

@@ -21,10 +21,10 @@
 `default_nettype none
 
 module five_sipp_es_pwm (
-  input  logic        clk, rst,
-  input  logic [4:0]  addr,          // byte offset within PWM
-  input  logic [31:0] wdata,
-  input  logic        we,
+  input  wire logic        clk, rst,
+  input  wire logic [4:0]  addr,          // byte offset within PWM
+  input  wire logic [31:0] wdata,
+  input  wire logic        we,
   output logic [31:0] rdata,
   output logic        pwm_out,
   output logic        irq

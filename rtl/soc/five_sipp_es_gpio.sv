@@ -20,15 +20,15 @@
 module five_sipp_es_gpio #(
   parameter int WIDTH = 8
 )(
-  input  logic              clk, rst,
-  input  logic [4:0]        addr,          // byte offset within GPIO
-  input  logic [31:0]       wdata,
-  input  logic              we,
+  input  wire logic              clk, rst,
+  input  wire logic [4:0]        addr,          // byte offset within GPIO
+  input  wire logic [31:0]       wdata,
+  input  wire logic              we,
   output logic [31:0]       rdata,
   // External pins
   output logic [WIDTH-1:0]  gpio_out,      // driven outputs (OUT & DIR)
   output logic [WIDTH-1:0]  gpio_dir,      // direction (1 = output)
-  input  logic [WIDTH-1:0]  gpio_in        // raw input pins
+  input  wire logic [WIDTH-1:0]  gpio_in        // raw input pins
 );
 
   logic [WIDTH-1:0] out_r, dir_r;

@@ -6,12 +6,12 @@
 `default_nettype none
 
 module five_sipp_es_regfile (
-  input  logic        clk,
-  input  logic        we,
-  input  logic [4:0]  rs1,
-  input  logic [4:0]  rs2,
-  input  logic [4:0]  rd,
-  input  logic [31:0] wdata,
+  input  wire logic        clk,
+  input  wire logic        we,
+  input  wire logic [4:0]  rs1,
+  input  wire logic [4:0]  rs2,
+  input  wire logic [4:0]  rd,
+  input  wire logic [31:0] wdata,
   output logic [31:0] rs1_data,
   output logic [31:0] rs2_data
 );

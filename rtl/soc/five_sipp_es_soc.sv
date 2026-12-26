@@ -29,19 +29,19 @@ module five_sipp_es_soc #(
   parameter int DRAM_WORDS = 16384,   // 64 KB
   parameter     MEMFILE    = ""       // optional firmware image for FPGA IRAM
 )(
-  input  logic        clk, rst,
+  input  wire logic        clk, rst,
   output logic [7:0]  leds,
   output logic [31:0] tohost,
   output logic        tohost_we,
   output logic        halted_o,
   // Real serial pins -- exposed for FPGA tops.  Tie rx high in TB.
   output logic        serial_tx,
-  input  logic        serial_rx,
+  input  wire logic        serial_rx,
   // Peripheral pins.  gpio_dir[i] = 1 means gpio_out[i] should drive the pad.
   output logic [7:0]  gpio_out, gpio_dir,
-  input  logic [7:0]  gpio_in,
+  input  wire logic [7:0]  gpio_in,
   output logic        spi_sck, spi_mosi, spi_cs_n,
-  input  logic        spi_miso,
+  input  wire logic        spi_miso,
   output logic        pwm_out
 );
 

@@ -21,16 +21,16 @@
 `default_nettype none
 
 module five_sipp_es_spi (
-  input  logic        clk, rst,
-  input  logic [3:0]  addr,
-  input  logic [31:0] wdata,
-  input  logic        we,
-  input  logic        re,
+  input  wire logic        clk, rst,
+  input  wire logic [3:0]  addr,
+  input  wire logic [31:0] wdata,
+  input  wire logic        we,
+  input  wire logic        re,
   output logic [31:0] rdata,
   // SPI pins
   output logic        spi_sck,
   output logic        spi_mosi,
-  input  logic        spi_miso,
+  input  wire logic        spi_miso,
   output logic        spi_cs_n
 );
 

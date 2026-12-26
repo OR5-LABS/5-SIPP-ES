@@ -19,51 +19,51 @@ module five_sipp_es_csr
   import five_sipp_es_pkg::*;
 #(parameter HART_ID = 0)
 (
-  input  logic        clk, rst,
+  input  wire logic        clk, rst,
 
   // EX-stage CSR read/write
-  input  logic        csr_we,
-  input  logic [11:0] csr_addr,
-  input  logic [2:0]  csr_op,
-  input  logic [31:0] csr_wdata,
+  input  wire logic        csr_we,
+  input  wire logic [11:0] csr_addr,
+  input  wire logic [2:0]  csr_op,
+  input  wire logic [31:0] csr_wdata,
   output logic [31:0] csr_rdata,
   output logic        csr_illegal,
 
   // Trap interface
-  input  logic        trap_en,
-  input  logic [31:0] trap_cause,
-  input  logic [31:0] trap_pc,
-  input  logic [31:0] trap_tval,
+  input  wire logic        trap_en,
+  input  wire logic [31:0] trap_cause,
+  input  wire logic [31:0] trap_pc,
+  input  wire logic [31:0] trap_tval,
   output logic [31:0] tvec_out,
 
   // MRET / SRET
-  input  logic        mret_en,
-  input  logic        sret_en,
+  input  wire logic        mret_en,
+  input  wire logic        sret_en,
   output logic [31:0] epc_out,         // muxed: mepc on MRET, sepc on SRET, tvec on trap (caller chooses)
 
   // External interrupts
-  input  logic        mtip, msip, meip,
-  input  logic        seip,             // external S-mode (PLIC routed to S)
+  input  wire logic        mtip, msip, meip,
+  input  wire logic        seip,             // external S-mode (PLIC routed to S)
   output logic        int_pending,
   output logic [31:0] int_cause,
   output logic        wfi_wake,         // some interrupt is pending AND enabled in mie
   output logic        tvm_out, tsr_out, tw_out,   // mstatus.TVM / TSR / TW
 
   // ----- CLIC (Core-Local Interrupt Controller) interface -----
-  input  logic        clic_irq,         // CLIC offers a (level-gated) interrupt
-  input  logic [3:0]  clic_id,          // its id
-  input  logic [7:0]  clic_level,       // its level
+  input  wire logic        clic_irq,         // CLIC offers a (level-gated) interrupt
+  input  wire logic [3:0]  clic_id,          // its id
+  input  wire logic [7:0]  clic_level,       // its level
   output logic [7:0]  mil_out,          // core's current running interrupt level
   output logic [31:0] mtvt_out,         // CLIC vector-table base (mtvt CSR)
   // The core asserts clic_trap_en for one accept cycle, passing the accepted
   // id/level so the CSR can push the level stack and latch mepc/mcause.
-  input  logic        clic_trap_en,
-  input  logic [3:0]  clic_trap_id,
-  input  logic [7:0]  clic_trap_level,
+  input  wire logic        clic_trap_en,
+  input  wire logic [3:0]  clic_trap_id,
+  input  wire logic [7:0]  clic_trap_level,
 
   // Counters: +1 when an instruction leaves EX without a trap (every trap is
   // resolved in EX, so it is then certain to retire).
-  input  logic        instret_inc,
+  input  wire logic        instret_inc,
 
   // PMP outputs to PMP unit
   // (packed: Icarus 12 does not propagate unpacked-array output ports)
