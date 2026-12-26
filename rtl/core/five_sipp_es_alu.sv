@@ -101,14 +101,7 @@ module five_sipp_es_alu
       ALU_MULH  : result = mul_ss[63:32];
       ALU_MULHSU: result = mul_su[63:32];
       ALU_MULHU : result = mul_uu[63:32];
-      ALU_DIV   : result = div_by_zero  ? 32'hFFFF_FFFF :
-                           div_overflow ? 32'h8000_0000 :
-                                          $unsigned(a_s / b_s);
-      ALU_DIVU  : result = div_by_zero  ? 32'hFFFF_FFFF : (a / b);
-      ALU_REM   : result = div_by_zero  ? a :
-                           div_overflow ? 32'h0 :
-                                          $unsigned(a_s % b_s);
-      ALU_REMU  : result = div_by_zero  ? a : (a % b);
+      // DIV/REM are handled by the multi-cycle five_sipp_es_divider.
       // ---- Zbb ----
       ALU_ANDN  : result = a & ~b;
       ALU_ORN   : result = a | ~b;
@@ -133,6 +126,62 @@ module five_sipp_es_alu
 
   assign zero = (result == 32'h0);
 
+endmodule
+
+// Restoring divider, one quotient bit per cycle, skipping the dividend's
+// leading zeros.  `done` stays high until the pipeline consumes the result.
+module five_sipp_es_divider (
+  input  logic        clk, rst,
+  input  logic        start, kill, hold,
+  input  logic        is_signed, is_rem,
+  input  logic [31:0] a, b,
+  output logic        done,
+  output logic [31:0] result
+);
+  typedef enum logic [1:0] { S_IDLE, S_NORM, S_RUN, S_DONE } state_e;
+  state_e      state;
+  logic [31:0] num, den, quo, rem;
+  logic [4:0]  idx, msb;
+  logic        neg_q, neg_r, by_zero, want_rem;
+
+  always_comb begin
+    msb = 5'd0;
+    for (int i = 1; i < 32; i++) if (num[i]) msb = 5'(i);
+  end
+
+  wire [32:0] shifted = {rem, num[idx]};
+  wire        fits    = shifted >= {1'b0, den};
+  wire [32:0] diff    = shifted - {1'b0, den};
+
+  always_ff @(posedge clk) begin
+    if (rst || kill) state <= S_IDLE;
+    else case (state)
+      S_IDLE: if (start) begin
+        num      <= (is_signed && a[31]) ? -a : a;
+        den      <= (is_signed && b[31]) ? -b : b;
+        neg_q    <= is_signed && (a[31] ^ b[31]);
+        neg_r    <= is_signed && a[31];
+        by_zero  <= (b == 32'd0);
+        want_rem <= is_rem;
+        quo      <= 32'd0;
+        rem      <= 32'd0;
+        state    <= S_NORM;
+      end
+      S_NORM: begin idx <= msb; state <= S_RUN; end
+      S_RUN: begin
+        rem <= fits ? diff[31:0] : shifted[31:0];
+        quo <= {quo[30:0], fits};
+        if (idx == 5'd0) state <= S_DONE;
+        else             idx   <= idx - 5'd1;
+      end
+      S_DONE: if (!hold) state <= S_IDLE;
+    endcase
+  end
+
+  assign done   = (state == S_DONE);
+  assign result = want_rem ? (neg_r ? -rem : rem)
+                : by_zero  ? 32'hFFFF_FFFF
+                : (neg_q ? -quo : quo);
 endmodule
 
 `default_nettype wire

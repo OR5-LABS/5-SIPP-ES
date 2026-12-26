@@ -57,7 +57,11 @@ module five_sipp_es_core
   logic        wfi_stall;               // asserted while parked on WFI (low-power halt)
   // CLIC hardware-vectored trap-entry FSM stall (fetching table[id])
   logic        clic_vfetch_active;
-  assign full_stall = mem_stall || wfi_stall || clic_vfetch_active;
+  logic        div_stall;               // DIV/REM still computing in EX
+  assign full_stall = mem_stall || wfi_stall || clic_vfetch_active || div_stall;
+  // MEM/WB keeps moving under a divide or WFI stall: the older instruction in
+  // MEM must retire.  EX/MEM takes bubbles, so nothing runs twice.
+  wire         mem_hold   = full_stall && !div_stall && !wfi_stall;
 
   // -------------------------------------------------------------------------
   // Fetch.  The instruction port reads one aligned 32-bit word per cycle
@@ -124,6 +128,57 @@ module five_sipp_es_core
   // as illegal; mtval then reports the original 16 bits (if_raw).
   assign if_instr = if_rvc ? (if_c_illegal ? 32'h0 : if_c_instr32) : if_raw;
 
+  // -------------------------------------------------------------------------
+  // Branch prediction.  The target of JAL / Bxx comes from the instruction just
+  // fetched, so no target buffer is needed; Bxx direction from 2-bit counters;
+  // returns from a small return-address stack.  EX checks every prediction, so
+  // a wrong guess costs cycles only.
+  // -------------------------------------------------------------------------
+  logic [1:0]  bht [0:255];
+  logic [31:0] ras [0:7];
+  logic [2:0]  ras_ptr;
+  logic [3:0]  ras_cnt;
+  wire         f_jal   = if_instr[6:0] == 7'b1101111;
+  wire         f_jalr  = if_instr[6:0] == 7'b1100111;
+  wire         f_br    = if_instr[6:0] == 7'b1100011;
+  wire         rd_link = (if_instr[11:7]  == 5'd1) || (if_instr[11:7]  == 5'd5);
+  wire         rs_link = (if_instr[19:15] == 5'd1) || (if_instr[19:15] == 5'd5);
+  wire         f_ret   = f_jalr && rs_link && !rd_link;
+  wire         f_call  = (f_jal || f_jalr) && rd_link;
+  wire [31:0]  f_imm   = f_jal
+    ? {{12{if_instr[31]}}, if_instr[19:12], if_instr[20], if_instr[30:21], 1'b0}
+    : {{20{if_instr[31]}}, if_instr[7], if_instr[30:25], if_instr[11:8], 1'b0};
+  wire         pred_taken  = if_ok && (f_jal || (f_br && bht[pc_if[8:1]][1]) ||
+                                       (f_ret && (ras_cnt != 4'd0)));
+  wire [31:0]  pred_target = f_ret ? ras[ras_ptr - 3'd1] : pc_if + f_imm;
+  wire [31:0]  if_seq_pc   = pc_if + (if_rvc ? 32'd2 : 32'd4);
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      ras_ptr <= 3'd0; ras_cnt <= 4'd0;
+    end else if (if_advance && if_ok) begin
+      if (f_call) begin
+        ras[ras_ptr] <= if_seq_pc;
+        ras_ptr      <= ras_ptr + 3'd1;
+        if (ras_cnt != 4'd8) ras_cnt <= ras_cnt + 4'd1;
+      end else if (f_ret && (ras_cnt != 4'd0)) begin
+        ras_ptr <= ras_ptr - 3'd1;
+        ras_cnt <= ras_cnt - 4'd1;
+      end
+    end
+  end
+
+  logic        ifid_pred, idex_pred;
+  logic [31:0] ifid_pred_tgt, idex_pred_tgt;
+
+  always_ff @(posedge clk) begin
+    if (rst || (flush_ifid && !full_stall) || clic_trap_commit) begin
+      ifid_pred <= 1'b0; ifid_pred_tgt <= 32'h0;
+    end else if (if_advance) begin
+      ifid_pred <= pred_taken; ifid_pred_tgt <= pred_target;
+    end
+  end
+
   always_comb begin
     // The CLIC vector-fetch commit redirects PC to the fetched handler even
     // though full_stall is still asserted this cycle (vfetch drops next cycle).
@@ -132,8 +187,8 @@ module five_sipp_es_core
     else if (ex_redirect)  pc_if_next = ex_target;
     else if (stall_if)     pc_if_next = pc_if;
     else if (!if_ok)       pc_if_next = pc_if;
-    else if (if_rvc)       pc_if_next = pc_if + 32'd2;
-    else                   pc_if_next = pc_if + 32'd4;
+    else if (pred_taken)   pc_if_next = pred_target;
+    else                   pc_if_next = if_seq_pc;
   end
 
   always_ff @(posedge clk) begin
@@ -281,6 +336,14 @@ module five_sipp_es_core
     end
   end
 
+  always_ff @(posedge clk) begin
+    if (rst || flush_idex) begin
+      idex_pred <= 1'b0; idex_pred_tgt <= 32'h0;
+    end else if (!(full_stall || stall_id)) begin
+      idex_pred <= ifid_pred && ifid_valid; idex_pred_tgt <= ifid_pred_tgt;
+    end
+  end
+
   // =========================================================================
   // EX Stage
   // =========================================================================
@@ -329,8 +392,26 @@ module five_sipp_es_core
     alu_b = idex_ctrl.use_imm ? idex_imm : ex_fwd_rs2;
   end
 
+  logic [31:0] alu_comb, div_result;
+  logic        div_done, ex_trap_pending;
   five_sipp_es_alu u_alu (.a(alu_a), .b(alu_b), .op(idex_ctrl.alu_op),
-                   .result(alu_result), .zero(alu_zero));
+                   .result(alu_comb), .zero(alu_zero));
+
+  wire is_div = idex_valid && ((idex_ctrl.alu_op == ALU_DIV)  || (idex_ctrl.alu_op == ALU_DIVU) ||
+                               (idex_ctrl.alu_op == ALU_REM)  || (idex_ctrl.alu_op == ALU_REMU));
+  // Operands are latched on the first cycle: forwarding sources drain afterwards.
+  five_sipp_es_divider u_div (
+    .clk, .rst,
+    .start     (is_div && !mem_stall && !clic_vfetch_active),
+    .kill      (flush_idex || ex_trap_pending),
+    .hold      (full_stall),
+    .is_signed ((idex_ctrl.alu_op == ALU_DIV) || (idex_ctrl.alu_op == ALU_REM)),
+    .is_rem    ((idex_ctrl.alu_op == ALU_REM) || (idex_ctrl.alu_op == ALU_REMU)),
+    .a (alu_a), .b (alu_b), .done (div_done), .result (div_result));
+  assign alu_result = is_div ? div_result : alu_comb;
+  // An interrupt or MEM trap abandons the divide; it re-executes after return.
+  assign div_stall  = is_div && !div_done && !mem_stall && !clic_vfetch_active &&
+                      !ex_trap_pending && !mem_trap_en;
 
   logic branch_taken;
   always_comb begin
@@ -477,6 +558,11 @@ module five_sipp_es_core
              && !csr_int_pending && !csr_wfi_wake && !clic_irq;
   end
 
+  // An interrupt taken with WFI in EX completes the WFI: mepc = pc + 4 (WFI has
+  // no 16-bit form).  A WFI that would trap under mstatus.TW is not completed.
+  wire        wfi_completes = is_wfi && idex_valid && !((csr_priv != PRIV_M) && csr_tw);
+  wire [31:0] int_resume_pc = wfi_completes ? idex_pc + 32'd4 : idex_pc;
+
   // MEM-stage trap signals (forward declarations)
   logic        mem_trap_en;
   logic [31:0] mem_trap_cause, mem_trap_tval, mem_trap_pc;
@@ -516,7 +602,8 @@ module five_sipp_es_core
       trap_en_csr    = ex_trap_en;
       trap_cause_csr = ex_trap_cause;
       trap_tval_csr  = ex_trap_tval;
-      trap_pc_csr    = idex_pc;
+      // interrupts resume after a WFI; exceptions report the instruction itself
+      trap_pc_csr    = csr_int_pending ? int_resume_pc : idex_pc;
     end
   end
 
@@ -565,6 +652,18 @@ module five_sipp_es_core
   wire is_fencei = idex_valid && (idex_instr[6:0] == 7'b0001111) &&
                    (idex_instr[14:12] == 3'b001);
 
+  wire [31:0] ex_seq_pc    = idex_pc + (idex_rvc ? 32'd2 : 32'd4);
+  wire [31:0] ex_pred_next = idex_pred ? idex_pred_tgt : ex_seq_pc;
+
+  // Train the direction counters when a branch leaves EX.
+  initial for (int i = 0; i < 256; i++) bht[i] = 2'b01;   // weakly not-taken
+  always_ff @(posedge clk)
+    if (!rst && idex_valid && idex_ctrl.is_branch && !full_stall) begin
+      if (branch_taken) begin
+        if (bht[idex_pc[8:1]] != 2'b11) bht[idex_pc[8:1]] <= bht[idex_pc[8:1]] + 2'b01;
+      end else if (bht[idex_pc[8:1]] != 2'b00) bht[idex_pc[8:1]] <= bht[idex_pc[8:1]] - 2'b01;
+    end
+
   // Pipeline redirect
   always_comb begin
     ex_redirect = 1'b0;
@@ -583,14 +682,14 @@ module five_sipp_es_core
       ex_redirect = 1'b1;
       ex_target   = csr_epc;
     end else if (idex_valid && idex_ctrl.is_jalr) begin
-      ex_redirect = 1'b1;
+      ex_redirect = (jalr_target != ex_pred_next);
       ex_target   = jalr_target;
     end else if (idex_valid && idex_ctrl.is_jal) begin
-      ex_redirect = 1'b1;
+      ex_redirect = (alu_result != ex_pred_next);
       ex_target   = alu_result;
-    end else if (idex_valid && idex_ctrl.is_branch && branch_taken) begin
-      ex_redirect = 1'b1;
-      ex_target   = branch_target;
+    end else if (idex_valid && idex_ctrl.is_branch) begin
+      ex_target   = branch_taken ? branch_target : ex_seq_pc;
+      ex_redirect = (ex_target != ex_pred_next);
     end else if (is_fencei) begin
       ex_redirect = 1'b1;
       ex_target   = idex_pc + 32'd4;
@@ -618,6 +717,8 @@ module five_sipp_es_core
   assign clic_vfetch_active = vfetch_r;
 
   // Accept the offer at an instruction boundary with no competing trap.
+  assign ex_trap_pending = ex_trap_en;
+
   assign clic_accept = clic_irq && idex_valid && !vfetch_r
                      && !mem_stall && !mem_trap_en && !ex_trap_en;
 
@@ -636,7 +737,7 @@ module five_sipp_es_core
         vfetch_r          <= 1'b1;
         clic_pend_id_r    <= clic_id;
         clic_pend_level_r <= clic_level;
-        clic_pend_pc_r    <= idex_pc;
+        clic_pend_pc_r    <= int_resume_pc;
         clic_vaddr_r      <= csr_mtvt + {24'h0, clic_id, 2'b00};   // mtvt + id*4
       end
     end else begin
@@ -695,7 +796,7 @@ module five_sipp_es_core
     // wfi_stall drains EX/MEM to a bubble: the previous instruction has already
     // completed MEM the cycle WFI entered EX, so holding it live would re-fire a
     // store/load every parked cycle.  WFI itself carries no memory/reg side effect.
-    if (rst || flush_exmem || wfi_stall) begin
+    if (rst || flush_exmem || wfi_stall || div_stall) begin
       exmem_pc <= 32'h0; exmem_alu_result <= 32'h0; exmem_fwd_rs2 <= 32'h0;
       exmem_rd <= 5'h0;  exmem_ctrl <= '0; exmem_pc4 <= 32'h0;
       exmem_csr_rdata <= 32'h0; exmem_valid <= 1'b0;
@@ -862,7 +963,7 @@ module five_sipp_es_core
       // reservation: set by a completing LR, cleared by any SC or trap
       if (trap_en_csr) begin
         resv_valid_r <= 1'b0;
-      end else if (!full_stall && exmem_valid && !mem_trap_en) begin
+      end else if (!mem_hold && exmem_valid && !mem_trap_en) begin
         if (is_lr) begin
           resv_valid_r <= 1'b1;
           resv_addr_r  <= mem_addr[31:2];
@@ -919,12 +1020,7 @@ module five_sipp_es_core
       memwb_ctrl <= '0; memwb_pc4 <= 32'h0; memwb_csr_rdata <= 32'h0;
       memwb_valid <= 1'b0; memwb_funct3 <= 3'h0;
       memwb_addr_lsb <= 2'h0; memwb_reg_write <= 1'b0;
-    end else if (wfi_stall) begin
-      // Parked on WFI: drain WB to a bubble so nothing retires while halted
-      // (no repeated writeback / instret inflation during the low-power wait).
-      memwb_valid     <= 1'b0;
-      memwb_reg_write <= 1'b0;
-    end else if (full_stall) begin
+    end else if (mem_hold) begin
       if (dmem_valid && exmem_ctrl.mem_read)
         memwb_mem_rdata_raw <= dmem_rdata;
     end else begin
