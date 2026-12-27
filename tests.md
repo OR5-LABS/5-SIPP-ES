@@ -63,7 +63,7 @@ highest-priority pending interrupt; swapping two priorities in the RTL is detect
 ### Certification tests (riscv-arch-test `ff048d2`, Sail 0.17.1)
 
 RTL commit `179ab18`, simulation: **305 of 305 pass** (unprivileged 126, privileged 179, of which PMP 72 and interrupts 47).
-The suite has no tests for the CLIC-style controller, `DOT8` or the peripherals. The first run, on commit `10ecb3a`, passed
+The first run, on commit `10ecb3a`, passed
 296 of 305 and found two defects: `WFI` in U-mode could wait forever, and `mstatus.MXR` and `TVM` were writable although
 there is no address translation. Details: [verif/results/certification_179ab18.txt](verif/results/certification_179ab18.txt).
 

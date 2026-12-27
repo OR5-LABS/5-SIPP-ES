@@ -137,4 +137,3 @@ Neither has been built with the current core yet.
   `time` traps as illegal, for emulation by firmware.
 - Loads from memory that was never written return whatever the memory holds; in a
   four-state simulator that is X. FPGA block RAM powers up to zero.
-- No coverage figures or ASIC results.

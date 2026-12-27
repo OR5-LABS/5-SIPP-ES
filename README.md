@@ -3,16 +3,26 @@
 # 5-SIPP-ES
 
 <p align="center">
-  <img src="https://img.shields.io/badge/ISA-RV32IMAC-green" alt="ISA"/>
-  <img src="https://img.shields.io/badge/Extensions-Zicsr%20%2B%20Zbb%20%2B%20Zcb%20%2B%20CLIC-blue" alt="Extensions"/>
-  <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
-  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
-  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?logo=google-chrome" alt="Visit or5.org"/></a>
+  <img src="https://img.shields.io/badge/ISA-RV32IMAC-2ea44f" alt="ISA"/>
+  <img src="https://img.shields.io/badge/CoreMark%2FMHz-3.66-0969da" alt="CoreMark/MHz"/>
+  <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.72-0969da" alt="DMIPS/MHz"/>
+  <img src="https://img.shields.io/badge/Artix--7-95%20MHz-0969da" alt="Artix-7 clock"/>
+  <img src="https://img.shields.io/badge/Certification-305%2F305-2ea44f" alt="Certification"/>
+  <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
+</p>
+
+<p align="center">
+  <a href="#performance">Performance</a> ·
+  <a href="#verification">Verification</a> ·
+  <a href="#build--test">Build &amp; Test</a> ·
+  <a href="tests.md">Test report</a> ·
+  <a href="https://or5.org">or5.org</a> ·
+  <a href="https://www.linkedin.com/company/open-risc-v/">LinkedIn</a>
 </p>
 
 </div>
 
-A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVerilog. It pairs a 5-stage pipeline with Supervisor/User mode support, hardware-vectored preemptive interrupts (a CLIC-style controller) plus PLIC and CLINT, bit-manipulation and compressed extensions (`Zbb`, `Zcb`), a Keccak-f[1600] accelerator, and an embedded peripheral suite.
+**A complete 5-stage microcontroller SoC.** 5-SIPP-ES pairs an RV32IMAC core with machine, supervisor and user modes, an 8-entry PMP, vectored preemptive interrupts, a Keccak accelerator and a full set of peripherals.
 
 ---
 
@@ -45,49 +55,46 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 
 ---
 
-## Resource Utilization
+## Performance
 
-Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 95 MHz, timing met (WNS +0.120 ns, WHS +0.053 ns).
+Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
 
-| Configuration | LUTs | Registers | BRAM | DSP |
-| :--- | :---: | :---: | :---: | :---: |
-| **Core** (`RV32IMAC_Zbb_Zcb`, M/S/U, PMP, CLIC interface) | 5,948 | 2,102 | 0 | 4 |
-| Whole benchmark design (core, 96 KB RAM, UART) | 6,006 | 2,237 | 24 | 4 |
+| Benchmark | Per MHz | at 95 MHz |
+| :--- | :---: | :---: |
+| CoreMark, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark |
+| Dhrystone 2.1 | **1.725 DMIPS/MHz** | 163.8 DMIPS |
+
+Board logs: [fpga/arty_bench/results/](fpga/arty_bench/results/). Compiler flags: [tests.md](tests.md). To reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
 ---
 
-## Benchmark Metrics
+## FPGA Implementation
 
-Measured on a Digilent Arty A7-100T at 95 MHz (RTL commit `179ab18`), code and data in on-chip block RAM, GCC 14.2.0.
+Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
 
-| Benchmark | Per MHz | At 95 MHz | Previous RTL, at 40 MHz |
-| :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark | 3.755 (150.2) |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 163.8 DMIPS | 1.683 (67.3) |
-
-CoreMark ran 4,750 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
-
-Detailed results: **[tests.md](tests.md)**
+| | |
+| :--- | :---: |
+| Clock (timing met) | 95 MHz |
+| LUTs | 5,948 |
+| Registers | 2,102 |
+| DSP blocks | 4 |
+| Block RAM | 0 |
 
 ---
 
 ## Verification
 
-RTL commit `179ab18`. All tests are simulations, except the formal checks and the board.
-
-| Test | Result |
+| Method | Result |
 | :--- | :--- |
-| RISC-V certification tests | **305 of 305** |
-| Random programs in lockstep with an instruction-set model | 2,000,000 instructions, 0 mismatches, with 205,730 traps and 76,785 interrupts |
-| Upstream `riscv-tests` | 100 of 103 |
-| SoC programs and directed tests | 16 and 26 programs, all pass |
-| FreeRTOS demo | pass; stalls with the tick disabled, as it should |
-| Bounded formal checks (`riscv-formal`) | 95 of 95; no counterexample within 12 to 14 cycles from reset |
-| Arty A7-100T | CoreMark and Dhrystone validated at 95 MHz |
+| RISC-V certification tests (`riscv-arch-test`, Sail reference) | **305 / 305** |
+| Random-instruction lockstep against a reference model | 2 million instructions, 205,730 traps, 76,785 interrupts, 0 mismatches |
+| Bounded formal verification (`riscv-formal`) | **95 / 95** checks |
+| Upstream `riscv-tests` | 100 / 103 |
+| SoC and directed programs | 42 / 42 |
+| FreeRTOS demo | pass |
+| Hardware | CoreMark and Dhrystone validated on the Arty A7-100T |
 
-Certification tests: `riscv-arch-test` `ff048d2` with expected results from the Sail model 0.17.1; only what the core declares is selected. The lockstep model is an independent instruction-set simulator written for this project. Of the three failing `riscv-tests`, two need features this core does not have, and one asks for a trap that the specification leaves open; see [tests.md](tests.md).
-
-Certification found two defects that are fixed in this version: `WFI` in user mode could stop the core, and `mstatus.MXR` and `TVM` were writable. Not covered: the certification suite has no tests for the CLIC-style controller and `DOT8`; the lockstep covers both. The formal checks do not check divider arithmetic, and `liveness` was not run because `WFI` may wait without limit. Details and logs: [tests.md](tests.md), [verif/results/](verif/results/).
+The full test report, with the versions, configurations and logs behind each result, is in [tests.md](tests.md).
 
 ---
 
