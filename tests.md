@@ -32,7 +32,7 @@
 | Script | What it tests | PASS lines |
 | :--- | :--- | :---: |
 | `build.sh` | 16 SoC programs: ALU, traps, timer/PLIC/CLIC interrupts, GPIO, PWM, WDT, SPI, Keccak, with 8 negative controls | 17 |
-| `run_directed.sh` | 25 assembly programs in `sw/directed/` | 25 |
+| `run_directed.sh` | 26 assembly programs in `sw/directed/` | 26 |
 | `run_rtos.sh` | FreeRTOS demo and the no-tick control | 2 |
 
 `run_directed.sh` and `run_rtos.sh` need a RISC-V GCC (`RISCV_TC`).
@@ -44,20 +44,20 @@
 ### riscv-tests
 
 Suites `rv32ui um ua uc uzbb uzcb mi si` (upstream commit `d11abcf`), run on the RTL with a RAM-only testbench:
-**101 of 103 pass.**
+**100 of 103 pass.**
 
 | Failing test | Reason |
 | :--- | :--- |
 | `rv32ui/ma_data` | Needs misaligned loads/stores without a trap; this core raises address-misaligned |
 | `rv32si/dirty` | Needs virtual memory; this core has no MMU |
+| `rv32mi/illegal` | Expects `SFENCE.VMA` to trap on a core without virtual memory. The specification allows that but does not require it; here it is a no-op |
 
 ### Random lockstep
 
 [verif/lockstep](verif/lockstep/run.sh) compares every retired instruction, store and trap with an independent
 instruction-set model: M/S/U modes, delegation, `MPRV`, PMP on code and data, interrupts, CLIC, WFI,
-self-modifying code and data wait states. On this version of the RTL: **3,035,601 instructions, 0 mismatches**
-(seeds 1-25 and 40 seeds each from 4000, 20000, 21000, 22000, 23000, 30000 and 31000; 10,000 instructions per seed).
-Two seeds ended early because their programs locked the PMP over their own trap handler. The model also requires the
+self-modifying code and data wait states. On this version of the RTL: **2,000,000 instructions, 0 mismatches**, with
+205,730 traps, 76,785 interrupts and 6,219 `WFI` in U-mode. The model also requires the
 highest-priority pending interrupt; swapping two priorities in the RTL is detected.
 
 ### riscv-arch-test

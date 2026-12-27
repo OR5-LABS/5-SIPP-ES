@@ -265,7 +265,10 @@ module five_sipp_es_decode
                          ctrl.is_illegal = 1'b1;
               12'h102: if (priv == PRIV_U)         // SRET: S or M only
                          ctrl.is_illegal = 1'b1;
-              12'h105: ;                           // WFI (parks the core until an interrupt is pending)
+              // WFI parks the core until an interrupt is pending. With S-mode present it may not
+              // wait without a bound in U-mode, so it is illegal there whatever mstatus.TW says.
+              12'h105: if (priv == PRIV_U)
+                         ctrl.is_illegal = 1'b1;
               default: begin
                 // SFENCE.VMA: opcode field is 12'h120 + rs2/rs1; treat as NOP if M/S
                 if (instr[31:25] == 7'b000_1001 && priv != PRIV_U) begin

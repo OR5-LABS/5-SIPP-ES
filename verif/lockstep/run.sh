@@ -5,7 +5,7 @@
 # (lockstep.cpp) and compares every retired instruction (PC, register, value), every
 # store and every trap (PC, cause, tval).  Stimuli: RV32IMAC/Zbb/Zcb/DOT8, compressed and
 # straddling code, self-modifying code with FENCE.I, illegal instructions, M/S/U modes,
-# delegation, MPRV, TVM/TW/TSR, random PMP regions (locked ones too) on code and data,
+# delegation, MPRV, TW/TSR, random PMP regions (locked ones too) on code and data,
 # timer/software/external interrupts (the highest-priority one must be taken), the CLIC-style controller, WFI and data wait states.
 #
 # A seed may lock a PMP region over its own trap handler.  Core and model then trap forever

@@ -29,18 +29,18 @@ struct ISS{
     else{mepc=epc;mcause=c;mtval=tv;mst=(mst&~0x80u)|((mst&8)<<4);mst&=~8u;mst=(mst&~0x1800u)|pr<<11;pr=3;pc=(mtvec&~3u)+((in&&(mtvec&1))?4*k:0);} trapped=true; rv=false; }
   // the interrupt that must be taken for a set of pending lines, or 0 (MSI 3, MTI 7, SEI 9 are driven)
   u32 best(u32 lines){ static const u32 ord[]={11,3,7,9,1,5}; for(int lvl=0;lvl<2;lvl++)for(u32 k:ord)if((lines>>k&1)&&(int)(mideleg>>k&1)==lvl&&irq_ok(k))return k; return 0; }
-  bool iswfi(){u32 i=rw(pc);return i==0x10500073&&!(pr<3&&(mst>>21&1));}
+  bool iswfi(){u32 i=rw(pc);return i==0x10500073&&!(pr==0||(pr<3&&(mst>>21&1)));}
   bool irq_ok(u32 c){ if(!(mie>>c&1))return false; bool d=mideleg>>c&1; if(!d)return pr<3||(mst&8); return pr==0||(pr==1&&(mst&2)); }
   void irq(u32 c){ if(F&F_OLDWFI&&iswfi())pc+=4; trap(0x80000000u|c,0,pc); }
   bool clic_ok(int lv){return lv>mil&&(pr<3||(mst&8));}
   void clic(int id,int lv){ if(F&F_OLDWFI&&iswfi())pc+=4; mepc=pc;mcause=0x80000000u|((lv>>4)<<4)|id;mst=(mst&~0x80u)|((mst&8)<<4);mst&=~8u;mst=(mst&~0x1800u)|pr<<11;pr=3; if(msp<8)ms[msp++]=mil; mil=lv; pc=rw(mtvt+4*id)&~1u; }
-  static const u32 SM=0x00080122; 
+  static const u32 SM=0x00000122; 
   bool csr(u32 a,u32&v){ switch(a){case 0x100:v=mst&SM;break;case 0x104:v=mie&mideleg;break;case 0x105:v=stvec;break;case 0x140:v=sscr;break;case 0x141:v=sepc;break;case 0x142:v=scause;break;case 0x143:v=stval;break;case 0x180:v=0;break;
      case 0x300:v=mst;break;case 0x301:v=0x40141105;break;case 0x302:v=medeleg;break;case 0x303:v=mideleg;break;case 0x304:v=mie;break;case 0x305:v=mtvec;break;case 0x307:v=mtvt;break;case 0x340:v=mscr;break;case 0x341:v=mepc;break;case 0x342:v=mcause;break;case 0x343:v=mtval;break;
      case 0x3A0:case 0x3A1:{v=0;for(int i=0;i<4;i++)v|=cfg[(a&1)*4+i]<<(8*i);break;} case 0x306:v=mcen;break;case 0x106:v=scen;break;case 0xC02:case 0xC82:if(pr<3&&(!(mcen&4)||(pr==0&&!(scen&4))))return false;v=a==0xC02?(u32)inst:inst>>32;break;case 0xB02:v=(u32)inst;break;case 0xB82:v=inst>>32;break;case 0xF11:case 0xF12:case 0xF14:v=0;break;case 0xF13:v=0x10000;break;
      default: if(a>=0x3B0&&a<0x3B8){v=pa[a-0x3B0];break;} return false;} return true; }
   void csrw(u32 a,u32 v){ switch(a){case 0x100:mst=(mst&~SM)|(v&SM);break;case 0x104:mie=(mie&~mideleg)|(v&mideleg);break;case 0x105:stvec=v&~2u;break;case 0x140:sscr=v;break;case 0x141:sepc=v&~1u;break;case 0x142:scause=v;break;case 0x143:stval=v;break;
-     case 0x300:{u32 k=0x007819AA|((F&F_MPRV)?0x20000:0); u32 o=mst; mst=(mst&~k)|(v&k); if((mst>>11&3)==2)mst=(mst&~0x1800u)|(o&0x1800);break;} case 0x302:medeleg=v&0x3FE;break;case 0x303:mideleg=v&0x222;break;case 0x304:mie=v&0xAAA;break;case 0x305:mtvec=v&~2u;break;case 0x307:mtvt=v&~63u;break;case 0x306:mcen=v&5;break;case 0x106:scen=v&5;break;case 0x340:mscr=v;break;case 0x341:mepc=v&~1u;break;case 0x342:mcause=v;break;case 0x343:mtval=v;break;
+     case 0x300:{u32 k=0x006019AA|((F&F_MPRV)?0x20000:0); u32 o=mst; mst=(mst&~k)|(v&k); if((mst>>11&3)==2)mst=(mst&~0x1800u)|(o&0x1800);break;} case 0x302:medeleg=v&0x3FE;break;case 0x303:mideleg=v&0x222;break;case 0x304:mie=v&0xAAA;break;case 0x305:mtvec=v&~2u;break;case 0x307:mtvt=v&~63u;break;case 0x306:mcen=v&5;break;case 0x106:scen=v&5;break;case 0x340:mscr=v;break;case 0x341:mepc=v&~1u;break;case 0x342:mcause=v;break;case 0x343:mtval=v;break;
      case 0x3A0:case 0x3A1:for(int i=0;i<4;i++){int j=(a&1)*4+i;if(!(cfg[j]&0x80)){ u32 b=(v>>(8*i))&0x9F; if(!(b&1))b&=~2u; cfg[j]=b; }}break;
      default: if(a>=0x3B0&&a<0x3B8){int i=a-0x3B0; bool l=cfg[i]&0x80; if(i<7&&(F&F_TORLOCK)&&(cfg[i+1]&0x80)&&((cfg[i+1]>>3)&3)==1)l=true; if(!l)pa[i]=v;} } }
   static int sx(u32 v,int b){return (s32)(v<<(32-b))>>(32-b);}
@@ -97,7 +97,7 @@ struct ISS{
      case 0x73:{ if(!f3){ if(i==0x73){trap(pr==0?8:pr==1?9:11,0,p);return;} if(i==0x100073){trap(3,p,p);return;}
           if(i==0x30200073){ if(pr<3){ill();return;} n=mepc; int np=mst>>11&3; mst=(mst&~8u)|((mst>>4)&8);mst|=0x80;mst&=~0x1800u;if(np!=3)mst&=~0x20000u;pr=np; if(msp)mil=ms[--msp];else mil=0; break;}
           if(i==0x10200073){ if(pr==0||(pr==1&&(mst>>22&1))){ill();return;} n=sepc; int np=mst>>8&1; mst=(mst&~2u)|((mst>>4)&2);mst|=0x20;mst&=~0x100u;mst&=~0x20000u;pr=np;break;}
-          if(i==0x10500073){ if(pr<3&&(mst>>21&1)){ill();return;} break;} if(f7==9&&!d&&pr>0&&!(pr==1&&(mst>>20&1)))break; ill();return;}
+          if(i==0x10500073){ if(pr==0||(pr<3&&(mst>>21&1))){ill();return;} break;} if(f7==9&&!d&&pr>0&&!(pr==1&&(mst>>20&1)))break; ill();return;}
         if(f3==4){ill();return;} u32 a=i>>20,v; u32 s=(f3&4)?r1:A; bool wr=((f3&3)==1)||r1; if((int)((a>>8)&3)>pr||(wr&&(a>>10)==3)||(a==0x180&&pr==1&&(mst>>20&1))){ill();return;} if(!csr(a,v)){ if(F&F_NOCSR){ill();return;} v=0;} r=v;w=1; if(wr){u32 q=(f3&3)==1?s:(f3&3)==2?v|s:v&~s; if(a==0xB02){inst=(inst>>32<<32|q)-1;}else if(a==0xB82){inst=((u64)q<<32|(u32)inst)-1;}else csrw(a,q);} break;}
      default:ill();return;}
     inst++; if(w&&d){x[d]=r;we=1;rd=d;val=r;} pc=n; }
@@ -142,7 +142,7 @@ struct Gen{ std::mt19937 g; uint8_t*m; u32 pc; Gen(u32 s,uint8_t*mm):g(s),m(mm),
     if(k==28){ static const u32 t[]={0x73,0x100073,0xffffffff,0,0x0000100f,0x0ff0000f,0x10500073,0x12000073,0x10200073}; u32 v=t[R(9)]; if(v==0x10500073&&!(F&F_WFI))v=0x13; if(v==0x10200073){ if(!(F&F_PRIV))v=0x13; else {w(0x13);return;} } w(v);return;}
     if(k==29&&(F&F_SMC)){ if(pc&2)h(1); u32 a=pc; w(0x17|3<<7); u32 ni=I(R(2048),5+R(14),0,rd(),0x13); li(4,ni); u32 s=pc; w(0); w(0x100f); u32 t=pc; w(R(2)?Bt(8,0,0,0):I(1,5,0,5,0x13)); w(I(1,6,0,6,0x13)); u32 e=pc; pc=s; w(Sw(t-a,4,3,2)); pc=e; return;}
     if(k==30){ w(0x30046073); return; } // csrsi mstatus,8
-    if(k<34&&(F&F_PRIV)){ priv_down(); u32 n=1+R(10); for(u32 i=0;i<n;i++){ if(R(8)==0)w(R(3)?C(0x340+R(4),rs(),2,rd()):R(2)?0x30200073:0x12000073);else if(R(8)==0)w(C(0x140+R(4),rs(),1+R(3),rd()));else if(R(10)==0)w(C(R(2)?0xC02:0xC82,0,2,rd()));else simple();} w(0x73); return;}
+    if(k<34&&(F&F_PRIV)){ priv_down(); if((F&F_WFI)&&R(4)==0)w(0x10500073); u32 n=1+R(10); for(u32 i=0;i<n;i++){ if(R(8)==0)w(R(3)?C(0x340+R(4),rs(),2,rd()):(F&F_WFI)&&R(3)==0?0x10500073:R(2)?0x30200073:0x12000073);else if(R(8)==0)w(C(0x140+R(4),rs(),1+R(3),rd()));else if(R(10)==0)w(C(R(2)?0xC02:0xC82,0,2,rd()));else simple();} w(0x73); return;}
     if(k==34&&(F&F_PMP)){ u32 i=R(7); u32 A=(F&F_NAPOT)?R(4):R(3); u32 a; bool code=(F&F_PMPX)&&R(3)==0; u32 base=code?R(0x3000):0x30000+R(0x180); if(A==3)a=(base>>2&~((1u<<R(5))-1))|((1u<<R(4))-1);else a=base>>2; li(27,a); w(C(0x3B0+i,27,1,rd())); bool lk=R(12)==0&&!code&&i>=4; u32 cf=(lk?0x80:0)|A<<3|R(8); u32 sh=8*(i&3); li(27,0xffu<<sh); w(C(0x3A0+(i>>2),27,3,0)); li(27,cf<<sh); w(C(0x3A0+(i>>2),27,2,rd())); return;}
     if(k==35&&(F&F_PRIV)){ li(27,g()&0xB0FFu&~0x0000u); w(C(0x302,27,1,rd())); li(27,g()&0x222); w(C(0x303,27,1,rd())); li(27,0x700000); w(C(0x300,27,3,0)); li(27,(g()&7)<<20); if(R(2))w(C(0x300,27,2,rd())); w(C(0x100,2,6+R(2),0)); return;}
     if(k==36&&(F&F_MPRV)){ li(27,0x21800); w(C(0x300,27,3,0)); li(27,0x20000|(R(2)?0x800:0)); w(C(0x300,27,2,0)); u32 n=1+R(4);for(u32 i=0;i<n;i++)simple(); li(27,0x20000); w(C(0x300,27,3,0)); return;}

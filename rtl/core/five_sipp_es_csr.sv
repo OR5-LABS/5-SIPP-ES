@@ -131,13 +131,13 @@ module five_sipp_es_csr
   //   bit  7 MPIE
   //   bit  8 SPP   (1 bit)
   //   bit [12:11] MPP
-  //   bit 19 MXR   — ignored (no MMU) but writable; SUM is read-only 0
-  //   bit 20 TVM, bit 21 TW, bit 22 TSR (enforced in five_sipp_es_core)
+  //   bit 18 SUM, bit 19 MXR, bit 20 TVM: read-only 0, because satp.MODE is read-only 0
+  //   bit 21 TW, bit 22 TSR (enforced in five_sipp_es_core)
   //   bit 17 MPRV  (loads/stores use the privilege in MPP)
-  localparam logic [31:0] MSTATUS_WMASK   = 32'h007A_19AA;
+  localparam logic [31:0] MSTATUS_WMASK   = 32'h0062_19AA;
   // sstatus view bits
-  localparam logic [31:0] SSTATUS_RMASK   = 32'h0008_0122;
-  localparam logic [31:0] SSTATUS_WMASK   = 32'h0008_0122;
+  localparam logic [31:0] SSTATUS_RMASK   = 32'h0000_0122;
+  localparam logic [31:0] SSTATUS_WMASK   = 32'h0000_0122;
 
   // MISA: RV32IMAC + S + U = bit30(MXL=1), bit20(U), bit18(S), bit12(M),
   // bit8(I), bit2(C), bit0(A).  misa is read-only: C is always enabled.

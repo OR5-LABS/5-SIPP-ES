@@ -4,13 +4,13 @@
 _start:
     la   t0, handler
     csrw mtvec, t0
-    li   t0, -1                // mstatus: TSR TW TVM MXR MPRV MPP SPP MPIE SPIE MIE SIE
+    li   t0, -1                // mstatus: TSR TW MPRV MPP SPP MPIE SPIE MIE SIE; no TVM, MXR, SUM: satp is 0
     csrw mie, x0
     csrw mstatus, t0
     csrr t1, mstatus
     li   t2, 0x1800
     csrw mstatus, t2
-    li   t2, 0x007A19AA
+    li   t2, 0x006219AA
     bne  t1, t2, fail
     CHECK(mie,        0x00000AAA)
     CHECK(mideleg,    0x00000222)
