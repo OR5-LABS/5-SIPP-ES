@@ -46,12 +46,11 @@
 
 ## Features
 
-- **5-Stage Pipelined Execution:** Single-issue `IF → ID → EX → MEM → WB` pipeline with full operand forwarding, hardware multiply/divide (`M`), atomics (`A`), and load-use hazard detection
-- **Advanced Code Compression (`C` & `Zcb`) & Bitmanip (`Zbb`):** Halfword-granular fetch with straddle handling, full `Zcb` expansion (`c.lbu`, `c.lh`, `c.lhu`, `c.sb`, `c.sh`, `c.mul`, `c.zext.*`, `c.sext.*`, `c.not`), and `Zbb`
-- **Dual Interrupt Controllers:** Hardware-vectored, level-preemptive CLIC-style controller (`mtvt`, gated by `mstatus.MIE` in M-mode) alongside **CLINT** (`mtime`/`mtimecmp`/`msip`) and a minimal **PLIC**
-- **Keccak accelerator:** Memory-mapped Keccak-f[1600] permutation engine, the core of SHA-3 and SHAKE. The pseudo-random block next to it is a fixed-seed LFSR: never use it for keys
-- **Microcontroller Peripherals:** Full-duplex UART, SPI Master (Mode 0), 8-bit GPIO, PWM/Timer, and Watchdog Timer (WDT, interrupt or SoC reset)
-- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, simulated with Verilator and run on the Digilent Arty A7-100T
+- **Complete `Zcb`:** `c.lbu`, `c.lh`, `c.lhu`, `c.sb`, `c.sh`, `c.mul`, `c.zext.*`, `c.sext.*`, `c.not`
+- **Vectored, preemptive interrupts:** the CLIC-style controller enters handlers through `mtvt` by level, gated by `mstatus.MIE` in M-mode; the PLIC is minimal
+- **Keccak-f[1600]** is the core of SHA-3 and SHAKE. The pseudo-random block next to it has a fixed seed: never use it for keys
+- **Peripheral details:** full-duplex UART, SPI mode 0, 8-bit GPIO, watchdog with interrupt or SoC reset
+- **Plain SystemVerilog** without proprietary IP
 
 ---
 
@@ -105,26 +104,13 @@ The full test report, with the versions, configurations and logs behind each res
 | **Verilator** | 5.0 or later | Cycle-accurate RTL simulation |
 | **Python** | 3.10 or later | Program generators and test image assembly |
 | **RISC-V GCC** | `riscv64-unknown-elf-*` or `riscv-none-elf-*` | Bare-metal firmware (RTOS) compilation |
-| **Yosys / Vivado** | 2023.2+ *(optional)* | Synthesis and FPGA implementation for Digilent Arty A7-100T (xc7a100tcsg324-1) |
+| **Yosys / Vivado** | 2023.2+ *(optional)* | FPGA builds |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
 ---
 
 ## Build & Test
-
-A single top-level **Makefile** covers the most common workflows. For fine-grained control every action is also available directly through the shell runners.
-
-### Makefile targets
-
-```bash
-make              # compile Verilator simulator + run 16-test SoC gate
-make test         # gate, directed tests and FreeRTOS, checked against tests/expected.txt
-make clean        # remove build and simulation artifacts
-make help         # list all targets
-```
-
-### All shell actions
 
 ```bash
 ./build.sh                 # SoC self-checking gate (16 programs)
@@ -136,9 +122,9 @@ verif/lockstep/run.sh 1 20 # random lockstep: first seed, number of seeds
 ./run_tests.sh --baseline  # re-record the regression baseline
 ```
 
-Every action exits non-zero if the testbench reports `FAIL`, `TIMEOUT`, `MISMATCH`, or does not print its `PASS` verdict.
+`make` runs the smoke test; `make help` lists the shortcuts for the other scripts.
 
-For in depth results and per-test details: **[tests.md](tests.md)**.
+Every script exits non-zero unless the test prints its `PASS` verdict.
 
 ---
 
@@ -146,10 +132,6 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 
 ```
 5-SIPP-ES/
-├── Makefile                    top-level build & test entry point
-├── build.sh                    Verilator SoC compilation and gate regression
-├── run_tests.sh                automated regression runner (checks against tests/expected.txt)
-├── tests.md                    verification and test report
 ├── rtl/
 │   ├── core/                   processor pipeline, ALU, CSR, PMP, decoder, expander
 │   └── soc/                    SoC top, BRAM, CLINT, PLIC, CLIC, UART, SPI, GPIO, PWM, WDT, Keccak, PRNG (LFSR)
