@@ -5,7 +5,7 @@
 **Pipeline Microarchitecture:** 5-Stage In-Order Single-Issue Pipeline (IF/ID/EX/MEM/WB, branch prediction, M/S/U privilege), synchronous-read memories, CLIC-style vectored preemptive interrupts  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification Harness:** `run_tests.sh` (baseline in `tests/expected.txt`)  
-**Status:** simulation only. The core was rewritten for rising-edge synchronous memories; FPGA timing, area and board scores are **pending**.
+**Status:** measured on the board (RTL commit `bd99d6e`, 85 MHz, section 4). Later RTL is simulated only; its figures are in "Simulation (short runs)".
 
 ---
 
@@ -108,13 +108,12 @@ CoreMark ran 4,250 iterations (13.7 s) with the unmodified EEMBC sources. Board 
 
 Simulation of `fpga/arty_bench` (rising-edge block RAM, no wait states), GCC 14.2.0, unmodified EEMBC sources.
 These are short runs: all CRCs match, but CoreMark requires at least 10 seconds for a reportable score.
-Board results are **pending**.
 
 | Benchmark | Architecture string | Simulated |
 | :--- | :--- | :---: |
-| CoreMark 1.0 (10 iterations) | `rv32im_zicsr` | 3.662 CoreMark/MHz |
-| CoreMark 1.0 (10 iterations) | `rv32imc_zicsr` | 3.545 CoreMark/MHz |
-| Dhrystone 2.1 (2,000 runs, no inlining) | `rv32im_zicsr` | 1.654 DMIPS/MHz |
+| CoreMark 1.0 (10 iterations) | `rv32im_zicsr` | 3.659 CoreMark/MHz |
+| CoreMark 1.0 (10 iterations) | `rv32imc_zicsr` | 3.515 CoreMark/MHz |
+| Dhrystone 2.1 (20,000 runs, no inlining) | `rv32im_zicsr` | 1.724 DMIPS/MHz |
 
 Flags: CoreMark `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`;
 Dhrystone `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`.
@@ -139,7 +138,7 @@ The new pipeline gives up a few percent per MHz so that no path is limited to ha
 | :--- | :--- | :--- |
 | ALU, shifts, LUI/AUIPC, CSR | 1 | EX/MEM and MEM/WB forwarding, no bubble for dependent code |
 | Load, store | 1 | Address in EX, data in MEM; one bubble if the next instruction uses a load |
-| Load, store under an active PMP | 2 | S/U-mode, `MPRV`, or any locked entry |
+| Load, store under an active PMP | 3 | S/U-mode, `MPRV`, or any locked entry |
 | MUL, MULH*, DOT8, CLZ/CTZ/CPOP | 1 | Result in MEM; one bubble if the next instruction uses it |
 | DIV, REM | 3 - 20 | Two quotient bits per cycle, dividend aligned to the divisor first |
 | Predicted branch, jump, return | 1 | Target buffer, direction counters, return stack |

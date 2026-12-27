@@ -30,7 +30,8 @@ module five_sipp_es_core
   import five_sipp_es_pkg::*;
 #(
   parameter              RESET_ADDR = 32'h0000_0000,
-  parameter int unsigned BHT_BITS   = 8,    // 2-bit direction counters: 2^BHT_BITS
+  parameter int unsigned BHT_BITS   = 9,    // 2-bit direction counters: 2^BHT_BITS
+  parameter int unsigned GHR_BITS   = 4,    // global branch history folded into the BHT index
   parameter int unsigned BTB_BITS   = 7     // direct-mapped target buffer: 2^BTB_BITS
 )(
   input  wire logic        clk, rst,
@@ -76,6 +77,7 @@ module five_sipp_es_core
   logic [31:2] ifid_w2;                 // word address of the second half (spanning instr.)
   logic        ifid_valid, ifid_rvc, ifid_span, ifid_pred;
   logic [1:0]  ifid_ctr;
+  logic [GHR_BITS-1:0] ghist, ifid_ghist, idex_ghist;   // branch history and its fetch-time copies
   // ID/EX
   logic [31:0] idex_pc, idex_instr, idex_raw, idex_imm, idex_rs1_data, idex_rs2_data;
   logic [31:0] idex_br_target, idex_seq_pc, idex_pred_tgt;
@@ -134,8 +136,8 @@ module five_sipp_es_core
   function automatic logic [BTB_TAGW-1:0] btb_tagf(input logic [31:0] p);
     btb_tagf = {p[31:BTB_BITS+2], p[1]};
   endfunction
-  function automatic logic [BHT_BITS-1:0] bht_idx(input logic [31:0] p);
-    bht_idx = p[BHT_BITS+1:2] ^ {p[1], {(BHT_BITS-1){1'b0}}};
+  function automatic logic [BHT_BITS-1:0] bht_idx(input logic [31:0] p, input logic [GHR_BITS-1:0] h);
+    bht_idx = p[BHT_BITS:1] ^ BHT_BITS'(h);
   endfunction
   localparam logic [1:0]  BT_BRANCH = 2'd0, BT_JUMP = 2'd1, BT_RET = 2'd2;
 
@@ -158,7 +160,7 @@ module five_sipp_es_core
   logic [3:0]  ras_cnt;
   logic        ras_valid;
 
-  wire [1:0]  bht_rd   = bht[bht_idx(pc_if)];
+  wire [1:0]  bht_rd   = bht[bht_idx(pc_if, ghist)];
   wire [1:0]  btb_rtyp = btb_typ[btb_idx(pc_if)];
   wire        btb_hit  = btb_valid[btb_idx(pc_if)] &&
                          (btb_tag[btb_idx(pc_if)] == btb_tagf(pc_if));
@@ -213,7 +215,7 @@ module five_sipp_es_core
       pc_if <= RESET_ADDR; faddr <= RESET_ADDR[31:2]; straddle <= 1'b0; strad_lo <= 16'h0;
       ifid_valid <= 1'b0; ifid_pc <= 32'h0; ifid_instr <= NOP_INSTR; ifid_raw <= NOP_INSTR;
       ifid_rvc <= 1'b0; ifid_span <= 1'b0; ifid_w2 <= '0;
-      ifid_pred <= 1'b0; ifid_pred_tgt <= 32'h0; ifid_ctr <= 2'b01;
+      ifid_pred <= 1'b0; ifid_pred_tgt <= 32'h0; ifid_ctr <= 2'b01; ifid_ghist <= '0;
     end else begin
       faddr <= faddr_n;
       if (rdr_q) begin
@@ -235,6 +237,7 @@ module five_sipp_es_core
         ifid_pred     <= if_pred;
         ifid_pred_tgt <= if_ptgt;
         ifid_ctr      <= bht_rd;
+        ifid_ghist    <= ghist;
         straddle      <= seq_strad && !if_pred;
         strad_lo      <= imem_rdata[31:16];
         pc_if         <= if_pred ? if_ptgt : if_rvc ? pc_p2 : pc_p4;
@@ -368,6 +371,7 @@ module five_sipp_es_core
       idex_pred      <= ifid_pred | id_redir;
       idex_pred_tgt  <= id_redir ? id_redir_tgt : ifid_pred_tgt;
       idex_ctr       <= ifid_ctr;
+      idex_ghist     <= ifid_ghist;
       idex_br_target <= id_br_target;
       idex_seq_pc    <= id_seq_pc;
       idex_fsel1     <= fwd_sel(id_rs1);
@@ -472,18 +476,23 @@ module five_sipp_es_core
   // PMP lookup of a data access: only while it can deny one, from a registered address.
   // The stall conditions below ignore a trap taken in the same cycle: it flushes EX through
   // rdr_q anyway, and trap decisions stay out of the fetch-address path.
-  logic        pmp_b2;                   // second EX cycle: the lookup result is valid
+  logic        pmp_b1, pmp_b2;           // second EX cycle: lookup; third: its registered result
   logic [31:0] pmp_addr_q;
-  logic        dp_r, dp_w;
+  logic        dp_r, dp_w, dp_r_q, dp_w_q;
   assign pmp_stall = ex_v && ex_is_mem && pmp_active && !pmp_b2 && !mem_stall;
   always_ff @(posedge clk) begin
-    if (rst) pmp_b2 <= 1'b0;
-    else     pmp_b2 <= pmp_stall && !clic_accept;
-    if (pmp_stall) pmp_addr_q <= ls_addr;
+    if (rst) begin pmp_b1 <= 1'b0; pmp_b2 <= 1'b0; end
+    else begin
+      pmp_b1 <= pmp_stall && !pmp_b1 && !clic_accept;
+      pmp_b2 <= pmp_stall &&  pmp_b1 && !clic_accept;
+    end
+    if (pmp_stall && !pmp_b1) pmp_addr_q <= ls_addr;
+    dp_r_q <= dp_r;
+    dp_w_q <= dp_w;
   end
   five_sipp_es_pmp u_pmp_ls (.pmpcfg (pmpcfg_pk), .pmpaddr (pmpaddr_pk), .addr (pmp_addr_q[31:2]),
     .priv (data_priv), .allow_r (dp_r), .allow_w (dp_w), .allow_x ());
-  wire         pmp_fault = pmp_b2 && ((idex_ctrl.mem_read && !dp_r) || (idex_ctrl.mem_write && !dp_w));
+  wire         pmp_fault = pmp_b2 && ((idex_ctrl.mem_read && !dp_r_q) || (idex_ctrl.mem_write && !dp_w_q));
 
   wire         ex_trap     = ex_trap0 || pmp_fault;
   wire         trap_en_csr = ex_v && ex_trap && !mem_stall;
@@ -652,13 +661,15 @@ module five_sipp_es_core
   initial for (int i = 0; i < (1<<BHT_BITS); i++) bht[i] = 2'b01;   // weakly not-taken
   always_ff @(posedge clk) begin
     if (bp_upd && idex_ctrl.is_branch)
-      bht[bht_idx(idex_pc)] <= branch_taken ? ((idex_ctr == 2'b11) ? 2'b11 : idex_ctr + 2'b01)
+      bht[bht_idx(idex_pc, idex_ghist)] <= branch_taken ? ((idex_ctr == 2'b11) ? 2'b11 : idex_ctr + 2'b01)
                                                : ((idex_ctr == 2'b00) ? 2'b00 : idex_ctr - 2'b01);
     if (btb_we) begin
       btb_tag[btb_idx(idex_pc)] <= btb_tagf(idex_pc);
       btb_tgt[btb_idx(idex_pc)] <= idex_ctrl.is_jalr ? jalr_target[31:1] : idex_br_target[31:1];
       btb_typ[btb_idx(idex_pc)] <= ex_ret ? BT_RET : idex_ctrl.is_branch ? BT_BRANCH : BT_JUMP;
     end
+    if (rst)                              ghist <= '0;
+    else if (bp_upd && idex_ctrl.is_branch) ghist <= {ghist[GHR_BITS-2:0], branch_taken};
     if (rst)         btb_valid <= '0;
     else if (btb_we) btb_valid[btb_idx(idex_pc)] <= 1'b1;
   end

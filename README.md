@@ -22,7 +22,7 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 | :--- | :--- |
 | **ISA** | `RV32IMAC_Zicsr_Zifencei_Zbb_Zcb` + custom `DOT8` |
 | **Microarchitecture** | 5-stage in-order pipeline (`IF` → `ID` → `EX` → `MEM` → `WB`) |
-| **Branch Prediction** | 256 x 2-bit counters, 128-entry branch target buffer, 8-entry return address stack |
+| **Branch Prediction** | 512 x 2-bit counters indexed with 4 bits of branch history, 128-entry branch target buffer, 8-entry return address stack |
 | **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
 | **Interrupt Architecture** | CLIC-style controller (own register map, not the ratified CLIC memory map) + PLIC + CLINT |
 | **Memory Protection** | 8-entry PMP on instruction fetch, loads, stores and atomics; `mstatus.MPRV` |
