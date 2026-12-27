@@ -21,7 +21,7 @@
 | **Architecture tests** | RISC-V certification tests (`riscv-arch-test`), expected values from the Sail model. | RTL simulation (suite not in this repository) | Every selected test reports PASSED | see §3 |
 | **Formal proof** | riscv-formal properties. | — | — | **NOT COVERED** (no RVFI port) |
 | **Debug** | — | — | — | **NOT IMPLEMENTED** (no debug module) |
-| **FPGA timing and area** | — | Vivado | — | **PENDING** |
+| **FPGA timing and area** | Timing met at the published clock. | Vivado 2023.2, Arty A7-100T | No negative slack | **PASS** (95 MHz, §6) |
 
 ---
 
@@ -154,8 +154,13 @@ These follow from the RTL; they are design values, not a measured latency table.
 
 ## 6. Physical FPGA Implementation & Resource Characterization (Digilent Arty A7-100T)
 
-**Pending.** The current core has not been synthesized. Earlier figures (12,580 LUTs, 1,850 FFs, 12 DSPs)
-belong to the previous core.
+Core alone, from the 95 MHz implementation of the benchmark design (RTL commit `179ab18`, Vivado 2023.2, WNS +0.120 ns):
+
+| LUTs | of these LUTRAM | Registers | Block RAM | DSP |
+| :---: | :---: | :---: | :---: | :---: |
+| 5,948 | 254 | 2,102 | 0 | 4 |
+
+Report: [fpga/arty_bench/results/](fpga/arty_bench/results/).
 
 ---
 

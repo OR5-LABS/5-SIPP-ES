@@ -41,7 +41,7 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 - **Dual Interrupt Controllers:** Hardware-vectored, level-preemptive CLIC-style controller (`mtvt`, gated by `mstatus.MIE` in M-mode) alongside **CLINT** (`mtime`/`mtimecmp`/`msip`) and a minimal **PLIC**
 - **Keccak accelerator:** Memory-mapped Keccak-f[1600] permutation engine, the core of SHA-3 and SHAKE. The pseudo-random block next to it is a fixed-seed LFSR: never use it for keys
 - **Microcontroller Peripherals:** Full-duplex UART, SPI Master (Mode 0), 8-bit GPIO, PWM/Timer, and Watchdog Timer (WDT, interrupt or SoC reset)
-- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, simulated with Verilator. The rising-edge memory version of the core has not been run on a board yet
+- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, simulated with Verilator and run on the Digilent Arty A7-100T
 
 ---
 

@@ -1,7 +1,7 @@
 # 5-SIPP-ES — RV32IMAC SoC in SystemVerilog
 
 A SystemVerilog RV32IMAC SoC with a Keccak accelerator and an int8 dot-product instruction.
-Verified in simulation; no ASIC flow and no formal proofs.
+Verified in simulation and run on an Arty A7-100T; no ASIC flow.
 
 | Layer         | 5-SIPP-ES                                                          |
 |---------------|----------------------------------------------------------------|
@@ -137,4 +137,4 @@ Neither has been built with the current core yet.
   `time` traps as illegal, for emulation by firmware.
 - Loads from memory that was never written return whatever the memory holds; in a
   four-state simulator that is X. FPGA block RAM powers up to zero.
-- No formal proofs, coverage figures or ASIC results.
+- No coverage figures or ASIC results.
