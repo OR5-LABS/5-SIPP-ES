@@ -23,6 +23,7 @@ Every test run on the present core. "Formal" means that the checked property hol
 | Random lockstep: M, S and U mode, PMP, interrupts, CLIC, `DOT8` | simulation | 2,000,000 instructions, 205,730 traps, 76,785 interrupts, 0 mismatches |  |
 | Divider unit against C arithmetic | simulation | 8,000,400 divides, 0 wrong |  |
 | `riscv-formal`: consistency, instructions, bit manipulation | formal | 95 of 95 within 12 to 14 cycles | [formal_179ab18.txt](verif/results/formal_179ab18.txt) |
+| Planted bug, same formal check | formal | found; the unmodified core passes | |
 | CoreMark and Dhrystone at 95 MHz | board | validated | [results](fpga/arty_bench/results/) |
 
 ---
