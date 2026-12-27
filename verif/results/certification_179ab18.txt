@@ -1,0 +1,43 @@
+Certification tests, 5-SIPP-ES
+RTL: commit 179ab18, hash 2803efafd82a1f6f
+Suite: riscv-arch-test ff048d2, expected values from the Sail RISC-V model 0.17.1
+Compiler: xPack riscv-none-elf-gcc 15.2.0-1. Simulator: Verilator 5.036
+
+Declared: RV32IMAC (with Zmmul, Zaamo, Zalrsc, Zca), Zbb, Zcb, Zicsr, Zifencei, Zicntr without the
+time CSR, M/S/U modes, Svbare (satp is read-only 0), 8 usable PMP entries. Misaligned loads and
+stores trap. WFI is illegal in U-mode. SFENCE.VMA is a no-op in M and S.
+
+priv/Exceptions              9/9
+priv/Interrupts              47/47
+priv/PMP                     72/72
+priv/S                       9/9
+priv/Sm                      29/29
+priv/Sv                      1/1
+priv/Svbare                  3/3
+priv/U                       9/9
+rv32i/I                      39/39
+rv32i/M                      8/8
+rv32i/Zaamo                  9/9
+rv32i/Zalrsc                 2/2
+rv32i/Zbb                    18/18
+rv32i/Zca                    26/26
+rv32i/Zcb                    11/11
+rv32i/Zicntr                 2/2
+rv32i/Zicsr                  6/6
+rv32i/Zifencei               1/1
+rv32i/Zmmul                  4/4
+TOTAL 305/305 passed
+
+Selection checked: no vector (V, Zv*) test is among the 305.
+
+The run before it, on commit 10ecb3a, passed 296 of 305. The nine failures had two causes, both
+fixed in 179ab18:
+  WFI in U-mode could wait forever
+    Interrupts_Sm_wfi_timeout_U, Interrupts_wfi_timeout_U
+  mstatus.MXR and mstatus.TVM were writable although satp.MODE is read-only 0
+    Sm_mcsr_access, Sm_mcsr_walk-00, Sm_satp_from_s, Sm_scsr_from_m, Sm_shadow, S_scsr,
+    Sv_Sm_sv_mstatus_tvm_test
+
+What the suite does not cover: the CLIC-style controller, the custom DOT8 instruction, wait states
+on the data memory (the test memory here has none) and the SoC peripherals. verif/lockstep covers
+the first three.

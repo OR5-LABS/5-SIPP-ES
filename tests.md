@@ -18,7 +18,7 @@
 | **RTOS** | Preemptive FreeRTOS demo completes; stalls when the tick is off. | `run_rtos.sh` | Demo reports PASS; control does not | **PASS** |
 | **Random programs** | Every retired instruction, store and trap (cause, `tval`) equals an independent instruction-set model. | `verif/lockstep/run.sh` | Zero mismatches | **PASS** (§3) |
 | **ISA tests** | Upstream `riscv-tests`. | RTL simulation (suite not in this repository) | Every executed test writes 1 to `tohost` | see §3 |
-| **Architecture tests** | `riscv-arch-test`. | — | — | **NOT RUN on the current core** |
+| **Architecture tests** | RISC-V certification tests (`riscv-arch-test`), expected values from the Sail model. | RTL simulation (suite not in this repository) | Every selected test reports PASSED | see §3 |
 | **Formal proof** | riscv-formal properties. | — | — | **NOT COVERED** (no RVFI port) |
 | **Debug** | — | — | — | **NOT IMPLEMENTED** (no debug module) |
 | **FPGA timing and area** | — | Vivado | — | **PENDING** |
@@ -60,10 +60,12 @@ self-modifying code and data wait states. On this version of the RTL: **2,000,00
 205,730 traps, 76,785 interrupts and 6,219 `WFI` in U-mode. The model also requires the
 highest-priority pending interrupt; swapping two priorities in the RTL is detected.
 
-### riscv-arch-test
+### Certification tests (riscv-arch-test `ff048d2`, Sail 0.17.1)
 
-Not run on the current core. Results published earlier (v2.7.4, 90 of 90) were obtained with the previous core, which
-had the defects listed below; that suite did not detect them.
+RTL commit `179ab18`, simulation: **305 of 305 pass** (unprivileged 126, privileged 179, of which PMP 72 and interrupts 47).
+The suite has no tests for the CLIC-style controller, `DOT8` or the peripherals. The first run, on commit `10ecb3a`, passed
+296 of 305 and found two defects: `WFI` in U-mode could wait forever, and `mstatus.MXR` and `TVM` were writable although
+there is no address translation. Details: [verif/results/certification_179ab18.txt](verif/results/certification_179ab18.txt).
 
 ### Defects found in the previous core
 
