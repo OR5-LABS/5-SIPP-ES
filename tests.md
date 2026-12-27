@@ -5,7 +5,7 @@
 **Pipeline Microarchitecture:** 5-Stage In-Order Single-Issue Pipeline (IF/ID/EX/MEM/WB, branch prediction, M/S/U privilege), synchronous-read memories, CLIC-style vectored preemptive interrupts  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification Harness:** `run_tests.sh` (baseline in `tests/expected.txt`)  
-**Status:** measured on the board (RTL commit `bd99d6e`, 85 MHz, section 4). Later RTL is simulated only; its figures are in "Simulation (short runs)".
+**Status:** RTL commit `179ab18`: board scores at 95 MHz, certification tests 305 of 305, 2 million instructions of random lockstep, directed tests and FreeRTOS demo pass.
 
 ---
 
@@ -97,14 +97,14 @@ with a port variant that has no tick timer, so it stopped at the first tick.
 
 ### Board results
 
-Measured on a Digilent Arty A7-100T at 85 MHz (RTL commit `bd99d6e`), code and data in on-chip block RAM, GCC 14.2.0.
+Measured on a Digilent Arty A7-100T at 95 MHz (RTL commit `179ab18`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 85 MHz | Previous RTL, at 40 MHz |
+| Benchmark | Per MHz | At 95 MHz | Previous RTL, at 40 MHz |
 | :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32im` | **3.662 CoreMark/MHz** | 311.3 CoreMark | 3.755 (150.2) |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.679 DMIPS/MHz** | 142.7 DMIPS | 1.683 (67.3) |
+| **CoreMark 1.0**, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark | 3.755 (150.2) |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 163.8 DMIPS | 1.683 (67.3) |
 
-CoreMark ran 4,250 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). scores built with other flags or memory systems are not directly comparable.
+CoreMark ran 4,750 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). scores built with other flags or memory systems are not directly comparable.
 
 ### Simulation (short runs)
 

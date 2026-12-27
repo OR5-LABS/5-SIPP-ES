@@ -47,25 +47,25 @@ A compact **RV32IMAC** 5-stage in-order microcontroller SoC written in SystemVer
 
 ## Resource Utilization
 
-Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 85 MHz, timing met (WNS +0.000 ns, WHS +0.030 ns).
+Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 95 MHz, timing met (WNS +0.120 ns, WHS +0.053 ns).
 
 | Configuration | LUTs | Registers | BRAM | DSP |
 | :--- | :---: | :---: | :---: | :---: |
-| **Core** (`RV32IMAC_Zbb_Zcb`, M/S/U, PMP, CLIC interface) | 5,801 | 2,022 | 0 | 4 |
-| Whole benchmark design (core, 96 KB RAM, UART) | 5,863 | 2,157 | 24 | 4 |
+| **Core** (`RV32IMAC_Zbb_Zcb`, M/S/U, PMP, CLIC interface) | 5,948 | 2,102 | 0 | 4 |
+| Whole benchmark design (core, 96 KB RAM, UART) | 6,006 | 2,237 | 24 | 4 |
 
 ---
 
 ## Benchmark Metrics
 
-Measured on a Digilent Arty A7-100T at 85 MHz (RTL commit `bd99d6e`), code and data in on-chip block RAM, GCC 14.2.0.
+Measured on a Digilent Arty A7-100T at 95 MHz (RTL commit `179ab18`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 85 MHz | Previous RTL, at 40 MHz |
+| Benchmark | Per MHz | At 95 MHz | Previous RTL, at 40 MHz |
 | :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32im` | **3.662 CoreMark/MHz** | 311.3 CoreMark | 3.755 (150.2) |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.679 DMIPS/MHz** | 142.7 DMIPS | 1.683 (67.3) |
+| **CoreMark 1.0**, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark | 3.755 (150.2) |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 163.8 DMIPS | 1.683 (67.3) |
 
-CoreMark ran 4,250 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
+CoreMark ran 4,750 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
 
 Detailed results: **[tests.md](tests.md)**
 
