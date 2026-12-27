@@ -19,7 +19,7 @@
 | **Random programs** | Every retired instruction, store and trap (cause, `tval`) equals an independent instruction-set model. | `verif/lockstep/run.sh` | Zero mismatches | **PASS** (§3) |
 | **ISA tests** | Upstream `riscv-tests`. | RTL simulation (suite not in this repository) | Every executed test writes 1 to `tohost` | see §3 |
 | **Architecture tests** | RISC-V certification tests (`riscv-arch-test`), expected values from the Sail model. | RTL simulation (suite not in this repository) | Every selected test reports PASSED | see §3 |
-| **Formal proof** | riscv-formal properties. | — | — | **NOT COVERED** (no RVFI port) |
+| **Bounded formal checks** | riscv-formal: no counterexample from reset within the depth. | riscv-formal through a harness on internal signals (no RVFI port) | Every check passes | **PASS**, 95 of 95 at depth 12 to 14 ([details](verif/results/formal_179ab18.txt)) |
 | **Debug** | — | — | — | **NOT IMPLEMENTED** (no debug module) |
 | **FPGA timing and area** | Timing met at the published clock. | Vivado 2023.2, Arty A7-100T | No negative slack | **PASS** (95 MHz, §6) |
 
