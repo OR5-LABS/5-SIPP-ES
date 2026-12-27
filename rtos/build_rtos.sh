@@ -21,6 +21,13 @@ PORT=$K/portable/GCC/RISC-V
 CHIPX=$PORT/chip_specific_extensions/RV32I_CLINT_no_extensions
 
 ARCH="-march=rv32imac_zicsr -mabi=ilp32"
+# C library headers: newlib when the toolchain has it, otherwise picolibc (e.g.
+# Ubuntu's gcc-riscv64-unknown-elf + picolibc-riscv64-unknown-elf). The image
+# itself links with -nostdlib.
+SPECS=""
+if ! "$CC" -print-file-name=libgloss.a | grep -q / && "$CC" -print-file-name=picolibc.specs | grep -q /; then
+  SPECS="--specs=picolibc.specs"
+fi
 INCLUDES="-I bsp -I $K/include -I $PORT -I $CHIPX"
 CFLAGS="$ARCH -Os -g -ffreestanding -fno-common -Wall -Wextra \
         -fno-builtin-printf -mcmodel=medany \
@@ -44,7 +51,14 @@ build_one() {  # <suffix> <extra-cflags>
   local bin="build/freertos${suffix}.bin"
   local hex="build/freertos${suffix}.hex"
   echo "==== building freertos${suffix} (${extra:-default}) ===="
-  "$CC" $CFLAGS $extra $COMMON_C $COMMON_S $APP_C $LDFLAGS $LIBS -o "$elf"
+  # $SPECS only when compiling: at link time it would add picolibc's own options
+  local objs=() f o
+  for f in $COMMON_C $COMMON_S $APP_C; do
+    o="build/freertos${suffix}_$(echo "$f" | tr '/.' '__').o"
+    "$CC" $SPECS $CFLAGS $extra -c "$f" -o "$o"
+    objs+=("$o")
+  done
+  "$CC" "${objs[@]}" $LDFLAGS $LIBS -o "$elf"
   "$OBJCOPY" -O binary "$elf" "$bin"
   python3 bin2hex.py "$bin" "$hex"
   "$SIZE" "$elf"
