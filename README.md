@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/CoreMark%2FMHz-3.66-0969da" alt="CoreMark/MHz"/>
   <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.72-0969da" alt="DMIPS/MHz"/>
   <img src="https://img.shields.io/badge/Artix--7-95%20MHz-0969da" alt="Artix-7 clock"/>
-  <img src="https://img.shields.io/badge/Certification-305%2F305-2ea44f" alt="Certification"/>
+  <img src="https://img.shields.io/badge/riscv--arch--test-305%2F305-2ea44f" alt="riscv-arch-test"/>
   <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
 </p>
 
@@ -86,7 +86,7 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 
 | Method | Result |
 | :--- | :--- |
-| RISC-V certification tests (`riscv-arch-test`, Sail reference) | **305 / 305** |
+| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **305 / 305** |
 | Random-instruction lockstep against a reference model | 2 million instructions, 205,730 traps, 76,785 interrupts, 0 mismatches |
 | Bounded formal verification (`riscv-formal`) | **95 / 95** checks |
 | Upstream `riscv-tests` | 100 / 103 |
@@ -149,7 +149,7 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 ├── Makefile                    top-level build & test entry point
 ├── build.sh                    Verilator SoC compilation and gate regression
 ├── run_tests.sh                automated regression runner (checks against tests/expected.txt)
-├── tests.md                    comprehensive verification & test report
+├── tests.md                    verification and test report
 ├── rtl/
 │   ├── core/                   processor pipeline, ALU, CSR, PMP, decoder, expander
 │   └── soc/                    SoC top, BRAM, CLINT, PLIC, CLIC, UART, SPI, GPIO, PWM, WDT, Keccak, PRNG (LFSR)

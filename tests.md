@@ -9,6 +9,24 @@
 
 ---
 
+## Test Summary
+
+Every test run on the present core. "Formal" means that the checked property holds for every program and memory content, up to the stated number of cycles, or without limit where it says proven.
+
+| Test | Method | Result | Record |
+| :--- | :--- | :--- | :--- |
+| SoC programs: ALU, traps, timer, PLIC and CLIC interrupts, GPIO, PWM, watchdog, SPI, Keccak | simulation | 16 of 16, 8 negative controls caught |  |
+| Directed privilege, PMP, trap and interrupt programs | simulation | 26 of 26 |  |
+| FreeRTOS demo, and its control without a tick | simulation | pass; control stalls |  |
+| RISC-V architecture tests, `riscv-arch-test` `ff048d2`, Sail 0.17.1 | simulation | 305 of 305 | [certification_179ab18.txt](verif/results/certification_179ab18.txt) |
+| Upstream `riscv-tests` `d11abcf` | simulation | 100 of 103 |  |
+| Random lockstep: M, S and U mode, PMP, interrupts, CLIC, `DOT8` | simulation | 2,000,000 instructions, 205,730 traps, 76,785 interrupts, 0 mismatches |  |
+| Divider unit against C arithmetic | simulation | 8,000,400 divides, 0 wrong |  |
+| `riscv-formal`: consistency, instructions, bit manipulation | formal | 95 of 95 within 12 to 14 cycles | [formal_179ab18.txt](verif/results/formal_179ab18.txt) |
+| CoreMark and Dhrystone at 95 MHz | board | validated | [results](fpga/arty_bench/results/) |
+
+---
+
 ## 1. Testing Requirements & Verification Methodology
 
 | Verification Domain | Testing Requirement | Methodology / Tool | Pass / Fail Criteria | Verification Status |
@@ -99,12 +117,12 @@ with a port variant that has no tick timer, so it stopped at the first tick.
 
 Measured on a Digilent Arty A7-100T at 95 MHz (RTL commit `179ab18`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 95 MHz | Previous RTL, at 40 MHz |
-| :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark | 3.755 (150.2) |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 163.8 DMIPS | 1.683 (67.3) |
+| Benchmark | Per MHz | At 95 MHz |
+| :--- | :---: | :---: |
+| **CoreMark 1.0**, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 163.8 DMIPS |
 
-CoreMark ran 4,750 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). scores built with other flags or memory systems are not directly comparable.
+CoreMark ran 4,750 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Scores built with other flags or memory systems are not directly comparable.
 
 ### Simulation (short runs)
 
