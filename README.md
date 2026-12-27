@@ -71,6 +71,25 @@ Detailed results: **[tests.md](tests.md)**
 
 ---
 
+## Verification
+
+RTL commit `179ab18`. All tests are simulations except the last line.
+
+| Test | Result |
+| :--- | :--- |
+| RISC-V certification tests | **305 of 305** |
+| Random programs in lockstep with an instruction-set model | 2,000,000 instructions, 0 mismatches, with 205,730 traps and 76,785 interrupts |
+| Upstream `riscv-tests` | 100 of 103 |
+| SoC programs and directed tests | 16 and 26 programs, all pass |
+| FreeRTOS demo | pass; stalls with the tick disabled, as it should |
+| Arty A7-100T | CoreMark and Dhrystone validated at 95 MHz |
+
+Certification tests: `riscv-arch-test` `ff048d2` with expected results from the Sail model 0.17.1; only what the core declares is selected. The lockstep model is an independent instruction-set simulator written for this project. Of the three failing `riscv-tests`, two need features this core does not have, and one asks for a trap that the specification leaves open; see [tests.md](tests.md).
+
+Certification found two defects that are fixed in this version: `WFI` in user mode could stop the core, and `mstatus.MXR` and `TVM` were writable. Not covered: the certification suite has no tests for the CLIC-style controller and `DOT8`; the lockstep covers both. Formal checks with `riscv-formal` are in progress and not counted here. Details and logs: [tests.md](tests.md), [verif/results/](verif/results/).
+
+---
+
 ## Requirements
 
 | Tool | Version | Purpose |
