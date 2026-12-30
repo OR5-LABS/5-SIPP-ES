@@ -245,6 +245,9 @@ module five_sipp_es_decode
       OP_MISC_MEM: begin
         ctrl.alu_op = ALU_ADD;
         ctrl.wb_sel = WB_NONE;
+        // FENCE and FENCE.I, whatever their other fields hold. The other codes are reserved or belong
+        // to extensions this core does not have (cache-block operations).
+        if (funct3[2:1] != 2'b00) ctrl.is_illegal = 1'b1;
       end
 
       OP_SYSTEM: begin

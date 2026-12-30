@@ -93,7 +93,7 @@ struct ISS{
      case 0x2f:{ if(f3!=2){ill();return;} u32 f5=i>>27; if(f5==2){if(r2){ill();return;} } else if(f5!=3&&f5!=1&&(f5&3)){ill();return;} u32 a=A; bool lr=f5==2,sc=f5==3; if(a&3){trap(lr?4:6,a,p);return;} bool okr=pmp1(a>>2,0,dpr()),okw=pmp1(a>>2,1,dpr()); if(lr){if(!okr){trap(5,a,p);return;}}else if(!okw||(!sc&&!okr)){trap(7,a,p);return;}
         u32 v=rw(a); w=1; if(lr){r=v;rv=1;ra=a;break;} if(sc){ if(rv&&ra==a){sb(a,B,4);r=0;}else r=1; rv=false;break;}
         u32 q; switch(f5){case 1:q=B;break;case 0:q=v+B;break;case 4:q=v^B;break;case 12:q=v&B;break;case 8:q=v|B;break;case 16:q=(s32)v<(s32)B?v:B;break;case 20:q=(s32)v>(s32)B?v:B;break;case 24:q=v<B?v:B;break;default:q=v>B?v:B;break;} r=v;sb(a,q,4);break;}
-     case 0x0f:break;
+     case 0x0f:if(f3>1){ill();return;}break;
      case 0x73:{ if(!f3){ if(i==0x73){trap(pr==0?8:pr==1?9:11,0,p);return;} if(i==0x100073){trap(3,p,p);return;}
           if(i==0x30200073){ if(pr<3){ill();return;} n=mepc; int np=mst>>11&3; mst=(mst&~8u)|((mst>>4)&8);mst|=0x80;mst&=~0x1800u;if(np!=3)mst&=~0x20000u;pr=np; if(msp)mil=ms[--msp];else mil=0; break;}
           if(i==0x10200073){ if(pr==0||(pr==1&&(mst>>22&1))){ill();return;} n=sepc; int np=mst>>8&1; mst=(mst&~2u)|((mst>>4)&2);mst|=0x20;mst&=~0x100u;mst&=~0x20000u;pr=np;break;}
@@ -129,6 +129,9 @@ struct Gen{ std::mt19937 g; uint8_t*m; u32 pc; Gen(u32 s,uint8_t*mm):g(s),m(mm),
      case 19:{u32 r=2+R(6);h(1|4<<13|R(3)<<10|r<<7|(1+R(31))<<2);break;}
      case 20:{u32 k=R(4);u32 b=R(4)<<5; h(0|4<<13|k<<10|(k==3?b&0x20:b)|0<<7|(2+R(6))<<2);break;} // Zcb memory
      case 21:{static const u32 z[]={0,1,2,3,5};u32 r=2+R(6); if(R(3)==0)h(1|4<<13|1<<12|3<<10|r<<7|2<<5|R(8)<<2);else if(R(4)) h(1|4<<13|1<<12|3<<10|r<<7|3<<5|z[R(5)]<<2);else w(rs()<<20|rs()<<15|rd()<<7|0x0b);break;} } }
+  // Codes next to defined ones: ECALL, EBREAK, xRET, WFI, SFENCE.VMA with rd or rs1 not zero, and MISC-MEM with any funct3 and any fields.
+  void undef(){ static const u32 f12[]={0,1,0x302,0x102,0x105,0x120}; u32 d=R(2)?R(32):0,a=R(2)?R(32):0; if(!d&&!a)a=1+R(31);
+    if(R(3))w(f12[R(6)]<<20|a<<15|d<<7|0x73);else w(I(R(4096),a,R(8),d,0x0f)); }
   void priv_down(){ // run a few instructions in U or S, then ecall (the M handler returns to M)
     li(27,R(2)?0x800:0); w(I(-1,0,0,3,0x13)); li(4,0x1800); w(C(0x300,4,3,0)); w(C(0x300,27,2,0)); u32 a=pc;w(0x17|3<<7);w(I(20,3,0,3,0x13));w(C(0x341,3,1,0));w(0x30200073);while(pc<a+20)w(0x13); }
   void block(){ u32 k=R(38);
@@ -139,10 +142,11 @@ struct Gen{ std::mt19937 g; uint8_t*m; u32 pc; Gen(u32 s,uint8_t*mm):g(s),m(mm),
     if(k<25){ u32 a=pc;w(0);u32 b=pc;w(0);u32 f=pc;u32 n=R(4);for(u32 i=0;i<n;i++)simple(); if(R(2))h(0x8082);else w(0x00008067); u32 e=pc;pc=a;w(Jt(f-a,1));pc=b;w(Jt(e-b,0));pc=e;return;}
     if(k==25){ u32 a=pc;w(0x17|3<<7);w(0);u32 n=R(3);for(u32 i=0;i<n;i++)simple();u32 s=pc;pc=a+4;w(I(s-a,3,0,R(2)?1:0,0x67));pc=s;return;}
     if(k==26||k==27){ static const u32 c[]={0x340,0x343,0x342,0xB02,0xB82,0xF14,0x140,0x142,0x143,0x100,0x104,0x141,0x180,0x301,0x7C0,0x341,0x300,0x300,0x306,0x106,0xC02,0xC82}; u32 a=c[R(22)],f=1+R(3)+4*R(2); if((F&F_NOINST)&&(a&0xf7f)==0xB02)a=0x340; if(a==0x7C0&&!(F&F_NOCSR))a=0x340; bool ro=(a>>10)==3&&R(3); if(ro||a==0x300||a==0x100||a==0x104||a==0x301||a==0x7C0)w(C(a,0,2,rd()));else w(C(a,rs(),f,rd()));return;}
+    if(k==28&&R(2)){ undef();return; }
     if(k==28){ static const u32 t[]={0x73,0x100073,0xffffffff,0,0x0000100f,0x0ff0000f,0x10500073,0x12000073,0x10200073}; u32 v=t[R(9)]; if(v==0x10500073&&!(F&F_WFI))v=0x13; if(v==0x10200073){ if(!(F&F_PRIV))v=0x13; else {w(0x13);return;} } w(v);return;}
     if(k==29&&(F&F_SMC)){ if(pc&2)h(1); u32 a=pc; w(0x17|3<<7); u32 ni=I(R(2048),5+R(14),0,rd(),0x13); li(4,ni); u32 s=pc; w(0); w(0x100f); u32 t=pc; w(R(2)?Bt(8,0,0,0):I(1,5,0,5,0x13)); w(I(1,6,0,6,0x13)); u32 e=pc; pc=s; w(Sw(t-a,4,3,2)); pc=e; return;}
     if(k==30){ w(0x30046073); return; } // csrsi mstatus,8
-    if(k<34&&(F&F_PRIV)){ priv_down(); if((F&F_WFI)&&R(4)==0)w(0x10500073); u32 n=1+R(10); for(u32 i=0;i<n;i++){ if(R(8)==0)w(R(3)?C(0x340+R(4),rs(),2,rd()):(F&F_WFI)&&R(3)==0?0x10500073:R(2)?0x30200073:0x12000073);else if(R(8)==0)w(C(0x140+R(4),rs(),1+R(3),rd()));else if(R(10)==0)w(C(R(2)?0xC02:0xC82,0,2,rd()));else simple();} w(0x73); return;}
+    if(k<34&&(F&F_PRIV)){ priv_down(); if((F&F_WFI)&&R(4)==0)w(0x10500073); u32 n=1+R(10); for(u32 i=0;i<n;i++){ if(R(8)==0)w(R(3)?C(0x340+R(4),rs(),2,rd()):(F&F_WFI)&&R(3)==0?0x10500073:R(2)?0x30200073:0x12000073);else if(R(8)==0)w(C(0x140+R(4),rs(),1+R(3),rd()));else if(R(10)==0)w(C(R(2)?0xC02:0xC82,0,2,rd()));else if(R(12)==0)undef();else simple();} w(0x73); return;}
     if(k==34&&(F&F_PMP)){ u32 i=R(7); u32 A=(F&F_NAPOT)?R(4):R(3); u32 a; bool code=(F&F_PMPX)&&R(3)==0; u32 base=code?R(0x3000):0x30000+R(0x180); if(A==3)a=(base>>2&~((1u<<R(5))-1))|((1u<<R(4))-1);else a=base>>2; li(27,a); w(C(0x3B0+i,27,1,rd())); bool lk=R(12)==0&&!code&&i>=4; u32 cf=(lk?0x80:0)|A<<3|R(8); u32 sh=8*(i&3); li(27,0xffu<<sh); w(C(0x3A0+(i>>2),27,3,0)); li(27,cf<<sh); w(C(0x3A0+(i>>2),27,2,rd())); return;}
     if(k==35&&(F&F_PRIV)){ li(27,g()&0xB0FFu&~0x0000u); w(C(0x302,27,1,rd())); li(27,g()&0x222); w(C(0x303,27,1,rd())); li(27,0x700000); w(C(0x300,27,3,0)); li(27,(g()&7)<<20); if(R(2))w(C(0x300,27,2,rd())); w(C(0x100,2,6+R(2),0)); return;}
     if(k==36&&(F&F_MPRV)){ li(27,0x21800); w(C(0x300,27,3,0)); li(27,0x20000|(R(2)?0x800:0)); w(C(0x300,27,2,0)); u32 n=1+R(4);for(u32 i=0;i<n;i++)simple(); li(27,0x20000); w(C(0x300,27,3,0)); return;}

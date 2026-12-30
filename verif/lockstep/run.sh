@@ -4,7 +4,8 @@
 # Runs random programs on the RTL and on an independent instruction-set model
 # (lockstep.cpp) and compares every retired instruction (PC, register, value), every
 # store and every trap (PC, cause, tval).  Stimuli: RV32IMAC/Zbb/Zcb/DOT8, compressed and
-# straddling code, self-modifying code with FENCE.I, illegal instructions, M/S/U modes,
+# straddling code, self-modifying code with FENCE.I, illegal instructions (also codes that differ from a
+# defined one only in a field that must be zero, and unused MISC-MEM codes), M/S/U modes,
 # delegation, MPRV, TW/TSR, random PMP regions (locked ones too) on code and data,
 # timer/software/external interrupts (the highest-priority one must be taken), the CLIC-style controller, WFI and data wait states.
 #
