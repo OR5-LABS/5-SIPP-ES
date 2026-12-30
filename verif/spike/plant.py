@@ -10,7 +10,9 @@ B = [('fence_funct3', F, ""),                                        # unused MI
      ('sys_fields', G, "if (1'b0)"),                                 # ECALL, EBREAK, xRET, WFI with rd or rs1 not zero are executed
      ('sys_rd', G, "if (rs1 != 5'd0 && instr[31:25] != 7'b000_1001)"),
      ('sys_rs1', G, "if (rd != 5'd0)")]
+bad = 0
 for n, a, b in B:
     s = open(f'{R}/{D}').read()
-    if s.count(a) != 1: print('NOT_PLANTED', n, s.count(a), file=sys.stderr); continue
+    if s.count(a) != 1: print('NOT_PLANTED', n, s.count(a), file=sys.stderr); bad = 1; continue
     shutil.copytree(R, f'{O}/{n}', dirs_exist_ok=True); open(f'{O}/{n}/{D}', 'w').write(s.replace(a, b)); print(n)
+sys.exit(bad)
