@@ -5,24 +5,27 @@
 **Pipeline Microarchitecture:** 5-Stage In-Order Single-Issue Pipeline (IF/ID/EX/MEM/WB, branch prediction, M/S/U privilege), synchronous-read memories, CLIC-style vectored preemptive interrupts  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification Harness:** `run_tests.sh` (baseline in `tests/expected.txt`)  
-**Status:** RTL commit `179ab18`: board scores at 95 MHz, certification tests 305 of 305, 2 million instructions of random lockstep, directed tests and FreeRTOS demo pass.
+**Status:** RTL commit `23da341`: board scores at 95 MHz, certification tests 305 of 305, 3 million instructions of random lockstep and 2.9 million against Spike, directed tests and FreeRTOS demo pass.
 
 ---
 
 ## Test Summary
 
-Every test run on the present core. "Formal" means that the checked property holds for every program and memory content, up to the stated number of cycles, or without limit where it says proven.
+Every test run on the present core, RTL commit `23da341`, where no other commit is named. "Formal" means that the checked property holds for every program and memory content, up to the stated number of cycles, or without limit where it says proven.
 
 | Test | Method | Result | Record |
 | :--- | :--- | :--- | :--- |
 | SoC programs: ALU, traps, timer, PLIC and CLIC interrupts, GPIO, PWM, watchdog, SPI, Keccak | simulation | 16 of 16, 8 negative controls caught |  |
-| Directed privilege, PMP, trap and interrupt programs | simulation | 26 of 26 |  |
+| Directed privilege, PMP, trap and interrupt programs | simulation | 28 of 28 |  |
 | FreeRTOS demo, and its control without a tick | simulation | pass; control stalls |  |
-| RISC-V architecture tests, `riscv-arch-test` `ff048d2`, Sail 0.17.1 | simulation | 305 of 305 | [certification_179ab18.txt](verif/results/certification_179ab18.txt) |
-| Upstream `riscv-tests` `d11abcf` | simulation | 100 of 103 |  |
-| Random lockstep: M, S and U mode, PMP, interrupts, CLIC, `DOT8` | simulation | 2,000,000 instructions, 205,730 traps, 76,785 interrupts, 0 mismatches |  |
-| Divider unit against C arithmetic | simulation | 8,000,400 divides, 0 wrong |  |
-| `riscv-formal`: consistency, instructions, bit manipulation | formal | 95 of 95 within 12 to 14 cycles | [formal_179ab18.txt](verif/results/formal_179ab18.txt) |
+| RISC-V architecture tests, `riscv-arch-test` `ff048d2`, Sail 0.17.1 | simulation | 305 of 305 | [verification_23da341.txt](verif/results/verification_23da341.txt) |
+| Upstream `riscv-tests` `d11abcf` | simulation | 100 of 103 | [verification_23da341.txt](verif/results/verification_23da341.txt) |
+| Every 16-bit and 32-bit instruction code, in every mode where the answer can differ: legal or illegal | simulation | 0 wrong | [verification_23da341.txt](verif/results/verification_23da341.txt) |
+| Random lockstep: M, S and U mode, PMP, interrupts, CLIC, `DOT8` | simulation | 2,980,918 instructions, 296,921 traps, 113,912 interrupts, 0 mismatches | [verification_23da341.txt](verif/results/verification_23da341.txt) |
+| Random programs compared with Spike `7d673bd`: M, S and U mode, PMP, interrupts | simulation | 2,937,207 instructions, no difference beyond those the specification allows | [verification_23da341.txt](verif/results/verification_23da341.txt) |
+| Decoding bugs planted one at a time, the one of the previous release among them | simulation | 7 of 7 found | [verification_23da341.txt](verif/results/verification_23da341.txt) |
+| Divider unit against C arithmetic (file unchanged since commit `972d402`) | simulation | 8,000,400 divides, 0 wrong |  |
+| `riscv-formal`: consistency, instructions, bit manipulation | formal | 95 of 95 within 12 to 14 cycles | [formal_23da341.txt](verif/results/formal_23da341.txt) |
 | Planted bug, same formal check | formal | found; the unmodified core passes | |
 | CoreMark and Dhrystone at 95 MHz | board | validated | [results](fpga/arty_bench/results/) |
 
@@ -35,10 +38,10 @@ Every test run on the present core. "Formal" means that the checked property hol
 | **SoC and peripherals** | Smoke program, interrupts, peripherals, with negative controls. | `build.sh` (Verilator) | `tohost` value as expected, no assertion error | **PASS** |
 | **Privilege, PMP, traps** | One program per rule, each written from a defect found in an earlier version. | `run_directed.sh` | Program writes 1 to `tohost` | **PASS** |
 | **RTOS** | Preemptive FreeRTOS demo completes; stalls when the tick is off. | `run_rtos.sh` | Demo reports PASS; control does not | **PASS** |
-| **Random programs** | Every retired instruction, store and trap (cause, `tval`) equals an independent instruction-set model. | `verif/lockstep/run.sh` | Zero mismatches | **PASS** (§3) |
+| **Random programs** | Every retired instruction, store and trap (cause, `tval`) equals an independent instruction-set model, and Spike. | `verif/lockstep/run.sh`, `verif/spike/run.sh` | Zero mismatches | **PASS** (§3) |
 | **ISA tests** | Upstream `riscv-tests`. | RTL simulation (suite not in this repository) | Every executed test writes 1 to `tohost` | see §3 |
 | **Architecture tests** | RISC-V certification tests (`riscv-arch-test`), expected values from the Sail model. | RTL simulation (suite not in this repository) | Every selected test reports PASSED | see §3 |
-| **Bounded formal checks** | riscv-formal: no counterexample from reset within the depth. | riscv-formal through a harness on internal signals (no RVFI port) | Every check passes | **PASS**, 95 of 95 at depth 12 to 14 ([details](verif/results/formal_179ab18.txt)) |
+| **Bounded formal checks** | riscv-formal: no counterexample from reset within the depth. | riscv-formal through a harness on internal signals (no RVFI port) | Every check passes | **PASS**, 95 of 95 at depth 12 to 14 ([details](verif/results/formal_23da341.txt)) |
 | **Debug** | — | — | — | **NOT IMPLEMENTED** (no debug module) |
 | **FPGA timing and area** | Timing met at the published clock. | Vivado 2023.2, Arty A7-100T | No negative slack | **PASS** (95 MHz, §6) |
 
@@ -51,7 +54,7 @@ Every test run on the present core. "Formal" means that the checked property hol
 | Script | What it tests | PASS lines |
 | :--- | :--- | :---: |
 | `build.sh` | 16 SoC programs: ALU, traps, timer/PLIC/CLIC interrupts, GPIO, PWM, WDT, SPI, Keccak, with 8 negative controls | 17 |
-| `run_directed.sh` | 26 assembly programs in `sw/directed/` | 26 |
+| `run_directed.sh` | 28 assembly programs in `sw/directed/` | 28 |
 | `run_rtos.sh` | FreeRTOS demo and the no-tick control | 2 |
 
 `run_directed.sh` and `run_rtos.sh` need a RISC-V GCC (`RISCV_TC`).
@@ -75,16 +78,29 @@ Suites `rv32ui um ua uc uzbb uzcb mi si` (upstream commit `d11abcf`), run on the
 
 [verif/lockstep](verif/lockstep/run.sh) compares every retired instruction, store and trap with an independent
 instruction-set model: M/S/U modes, delegation, `MPRV`, PMP on code and data, interrupts, CLIC, WFI,
-self-modifying code and data wait states. On this version of the RTL: **2,000,000 instructions, 0 mismatches**, with
-205,730 traps, 76,785 interrupts and 6,219 `WFI` in U-mode. The model also requires the
-highest-priority pending interrupt; swapping two priorities in the RTL is detected.
+self-modifying code, codes that differ from a defined one only in a field that must be zero, and data wait states. On this
+version of the RTL: **2,980,918 instructions, 0 mismatches**, with 296,921 traps and 113,912 interrupts. The model also
+requires the highest-priority pending interrupt; swapping two priorities in the RTL is detected (checked at commit `179ab18`).
+
+[verif/spike](verif/spike/run.sh) runs random programs on the core and on Spike at the same time and compares the whole trap
+state before every instruction, and its register write and stores: **2,937,207 instructions, no difference beyond those the
+specification allows**, which are listed in [the record](verif/results/verification_23da341.txt).
 
 ### Certification tests (riscv-arch-test `ff048d2`, Sail 0.17.1)
 
-RTL commit `179ab18`, simulation: **305 of 305 pass** (unprivileged 126, privileged 179, of which PMP 72 and interrupts 47).
+RTL commit `23da341`, simulation: **305 of 305 pass** (unprivileged 126, privileged 179, of which PMP 72 and interrupts 47).
 The first run, on commit `10ecb3a`, passed
 296 of 305 and found two defects: `WFI` in U-mode could wait forever, and `mstatus.MXR` and `TVM` were writable although
-there is no address translation. Details: [verif/results/certification_179ab18.txt](verif/results/certification_179ab18.txt).
+there is no address translation. Details: [verif/results/verification_23da341.txt](verif/results/verification_23da341.txt).
+
+### Decoding gap of the previous release
+
+Up to RTL commit `179ab18` the unused codes of the MISC-MEM opcode (`funct3` 2 to 7, among them the cache-block instructions such as
+`cbo.zero`) were executed as no-ops. They are reserved or belong to extensions this core does not have, and now raise an
+illegal-instruction exception, as in Spike. The specification leaves the behaviour of reserved codes open, so this was no
+violation, but software that tests for an extension by trying it was misled. `FENCE` and `FENCE.I` still ignore their unused fields.
+`sw/directed/undef_miscmem.S` fails on the old RTL and passes on the new one. `sw/directed/undef_system.S` guards the
+neighbouring codes of `ECALL`, `EBREAK`, `MRET`, `SRET`, `WFI` and `SFENCE.VMA`, which were already correct.
 
 ### Defects found in the previous core
 
@@ -116,12 +132,12 @@ with a port variant that has no tick timer, so it stopped at the first tick.
 
 ### Board results
 
-Measured on a Digilent Arty A7-100T at 95 MHz (RTL commit `179ab18`), code and data in on-chip block RAM, GCC 14.2.0.
+Measured on a Digilent Arty A7-100T at 95 MHz (RTL commit `23da341`), code and data in on-chip block RAM, GCC 14.2.0.
 
 | Benchmark | Per MHz | At 95 MHz |
 | :--- | :---: | :---: |
 | **CoreMark 1.0**, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 163.8 DMIPS |
+| **Dhrystone 2.1** (1,000,000 runs, no inlining) | **1.725 DMIPS/MHz** | 163.8 DMIPS |
 
 CoreMark ran 4,750 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Scores built with other flags or memory systems are not directly comparable.
 
@@ -173,11 +189,11 @@ These follow from the RTL; they are design values, not a measured latency table.
 
 ## 6. Physical FPGA Implementation & Resource Characterization (Digilent Arty A7-100T)
 
-Core alone, from the 95 MHz implementation of the benchmark design (RTL commit `179ab18`, Vivado 2023.2, WNS +0.120 ns):
+Core alone, from the 95 MHz implementation of the benchmark design (RTL commit `23da341`, Vivado 2023.2, WNS +0.497 ns):
 
 | LUTs | of these LUTRAM | Registers | Block RAM | DSP |
 | :---: | :---: | :---: | :---: | :---: |
-| 5,948 | 254 | 2,102 | 0 | 4 |
+| 6,040 | 254 | 2,102 | 0 | 4 |
 
 Report: [fpga/arty_bench/results/](fpga/arty_bench/results/).
 
@@ -194,4 +210,4 @@ Negative controls confirm that the test harnesses detect bugs and faults rather 
 ## 8. Reproducibility
 
 `./run_tests.sh` reproduces §2 from this repository. `verif/lockstep/run.sh <first seed> <seeds>`
-reproduces the lockstep runs. `riscv-tests` is not part of this repository. `fpga/arty_bench/sw/build.sh` and `fpga/arty_bench/sim.sh` reproduce §4.
+reproduces the lockstep runs, `verif/spike/run.sh` those against Spike, with `plant` at the end six of the seven planted decoding bugs. `riscv-tests`, the check of every instruction code and the script for the bugs planted in the lockstep runs are not part of this repository. `fpga/arty_bench/sw/build.sh` and `fpga/arty_bench/sim.sh` reproduce §4.

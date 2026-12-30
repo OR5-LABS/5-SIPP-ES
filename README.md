@@ -74,7 +74,7 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 | | |
 | :--- | :---: |
 | Clock (timing met) | 95 MHz |
-| LUTs | 5,948 |
+| LUTs | 6,040 |
 | Registers | 2,102 |
 | DSP blocks | 4 |
 | Block RAM | 0 |
@@ -86,10 +86,12 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 | Method | Result |
 | :--- | :--- |
 | RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **305 / 305** |
-| Random-instruction lockstep against a reference model | 2 million instructions, 205,730 traps, 76,785 interrupts, 0 mismatches |
+| Random-instruction lockstep against a reference model | 3 million instructions, 296,921 traps, 113,912 interrupts, 0 mismatches |
+| Random programs compared with Spike | 2.9 million instructions, no difference beyond those the specification allows |
+| Every 16-bit and 32-bit instruction code: legal or illegal | 0 wrong |
 | Bounded formal verification (`riscv-formal`) | **95 / 95** checks |
 | Upstream `riscv-tests` | 100 / 103 |
-| SoC and directed programs | 42 / 42 |
+| SoC and directed programs | 44 / 44 |
 | FreeRTOS demo | pass |
 | Hardware | CoreMark and Dhrystone validated on the Arty A7-100T |
 
@@ -141,6 +143,7 @@ Every script exits non-zero unless the test prints its `PASS` verdict.
 ├── sw/directed/                self-checking assembly tests
 ├── rtos/                       FreeRTOS port, BSP and demo application
 ├── verif/lockstep/             random programs against an instruction-set model
+├── verif/spike/                random programs against Spike
 └── tests/                      expected golden regression baseline
 ```
 

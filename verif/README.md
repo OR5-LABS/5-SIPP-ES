@@ -10,6 +10,7 @@ not a full verification. Results are in `results/`, each with the commit it belo
 | `act/mkconfig.py` | Describes the core to the test suite: the list of its architectural choices |
 | `act/run.sh` | Runs every compiled test and counts the results |
 | `lockstep/` | Random programs compared with an instruction-set model (independent of this suite) |
+| `spike/` | Random programs compared with Spike `7d673bd`, linked as a library: `run.sh`; with `plant`, one decoding bug at a time, which must be found |
 
 The suite itself is not copied here. Needed: riscv-arch-test
 `ff048d2af0f435591255c37d2cd07a2f4b2b7c26` with its Python packages in an active virtual
