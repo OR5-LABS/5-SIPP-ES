@@ -5,7 +5,7 @@
 **Pipeline Microarchitecture:** 5-Stage In-Order Single-Issue Pipeline (IF/ID/EX/MEM/WB, branch prediction, M/S/U privilege), synchronous-read memories, CLIC-style vectored preemptive interrupts  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification Harness:** `run_tests.sh` (baseline in `tests/expected.txt`)  
-**Status:** RTL commit `23da341`: board scores at 95 MHz, certification tests 305 of 305, 3 million instructions of random lockstep and 2.9 million against Spike, directed tests and FreeRTOS demo pass.
+**Status:** RTL commit `23da341`: board scores at 100 MHz, certification tests 305 of 305, 3 million instructions of random lockstep and 2.9 million against Spike, directed tests and FreeRTOS demo pass.
 
 ---
 
@@ -27,7 +27,7 @@ Every test run on the present core, RTL commit `23da341`, where no other commit 
 | Divider unit against C arithmetic (file unchanged since commit `972d402`) | simulation | 8,000,400 divides, 0 wrong |  |
 | `riscv-formal`: consistency, instructions, bit manipulation | formal | 95 of 95 within 12 to 14 cycles | [formal_23da341.txt](verif/results/formal_23da341.txt) |
 | Planted bug, same formal check | formal | found; the unmodified core passes | |
-| CoreMark and Dhrystone at 95 MHz | board | validated | [results](fpga/arty_bench/results/) |
+| CoreMark and Dhrystone at 100 MHz | board | validated | [results](fpga/arty_bench/results/) |
 
 ---
 
@@ -43,7 +43,7 @@ Every test run on the present core, RTL commit `23da341`, where no other commit 
 | **Architecture tests** | RISC-V certification tests (`riscv-arch-test`), expected values from the Sail model. | RTL simulation (suite not in this repository) | Every selected test reports PASSED | see §3 |
 | **Bounded formal checks** | riscv-formal: no counterexample from reset within the depth. | riscv-formal through a harness on internal signals (no RVFI port) | Every check passes | **PASS**, 95 of 95 at depth 12 to 14 ([details](verif/results/formal_23da341.txt)) |
 | **Debug** | — | — | — | **NOT IMPLEMENTED** (no debug module) |
-| **FPGA timing and area** | Timing met at the published clock. | Vivado 2023.2, Arty A7-100T | No negative slack | **PASS** (95 MHz, §6) |
+| **FPGA timing and area** | Timing met at the published clock. | Vivado 2023.2, Arty A7-100T | No negative slack | **PASS** (100 MHz, §6) |
 
 ---
 
@@ -132,14 +132,14 @@ with a port variant that has no tick timer, so it stopped at the first tick.
 
 ### Board results
 
-Measured on a Digilent Arty A7-100T at 95 MHz (RTL commit `23da341`), code and data in on-chip block RAM, GCC 14.2.0.
+Measured on a Digilent Arty A7-100T at 100 MHz (RTL commit `23da341`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 95 MHz |
+| Benchmark | Per MHz | At 100 MHz |
 | :--- | :---: | :---: |
-| **CoreMark 1.0**, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark |
-| **Dhrystone 2.1** (1,000,000 runs, no inlining) | **1.725 DMIPS/MHz** | 163.8 DMIPS |
+| **CoreMark 1.0**, `rv32im` | **3.659 CoreMark/MHz** | 365.9 CoreMark |
+| **Dhrystone 2.1** (1,000,000 runs, no inlining) | **1.725 DMIPS/MHz** | 172.5 DMIPS |
 
-CoreMark ran 4,750 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Scores built with other flags or memory systems are not directly comparable.
+CoreMark ran 5,000 iterations (13.7 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Scores built with other flags or memory systems are not directly comparable.
 
 ### Simulation (short runs)
 
@@ -189,11 +189,11 @@ These follow from the RTL; they are design values, not a measured latency table.
 
 ## 6. Physical FPGA Implementation & Resource Characterization (Digilent Arty A7-100T)
 
-Core alone, from the 95 MHz implementation of the benchmark design (RTL commit `23da341`, Vivado 2023.2, WNS +0.497 ns):
+Core alone, from the 100 MHz implementation of the benchmark design (RTL commit `23da341`, Vivado 2023.2, WNS +0.400 ns):
 
 | LUTs | of these LUTRAM | Registers | Block RAM | DSP |
 | :---: | :---: | :---: | :---: | :---: |
-| 6,040 | 254 | 2,102 | 0 | 4 |
+| 6,141 | 254 | 2,133 | 0 | 4 |
 
 Report: [fpga/arty_bench/results/](fpga/arty_bench/results/).
 

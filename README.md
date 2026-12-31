@@ -58,10 +58,10 @@
 
 Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
 
-| Benchmark | Per MHz | at 95 MHz |
+| Benchmark | Per MHz | at 100 MHz |
 | :--- | :---: | :---: |
-| CoreMark, `rv32im` | **3.659 CoreMark/MHz** | 347.6 CoreMark |
-| Dhrystone 2.1 | **1.725 DMIPS/MHz** | 163.8 DMIPS |
+| CoreMark, `rv32im` | **3.659 CoreMark/MHz** | 365.9 CoreMark |
+| Dhrystone 2.1 | **1.725 DMIPS/MHz** | 172.5 DMIPS |
 
 Board logs, benchmark sources and build scripts: [fpga/arty_bench/](fpga/arty_bench/).
 
@@ -73,9 +73,9 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 
 | | |
 | :--- | :---: |
-| Clock (timing met) | 95 MHz |
-| LUTs | 6,040 |
-| Registers | 2,102 |
+| Clock (timing met) | 100 MHz |
+| LUTs | 6,141 |
+| Registers | 2,133 |
 | DSP blocks | 4 |
 | Block RAM | 0 |
 

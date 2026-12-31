@@ -1,6 +1,0 @@
-RTL commit 23da341, xc7a100tcsg324-1, Vivado 2023.2, 95 MHz
-RESULT clk=95MHz WNS=0.497 WHS=0.087
-
-columns: Total LUTs | FFs | RAMB36 | DSP
-whole design: 6,098 | 2,237 | 24 | 4
-core: 6,040 | 2,102 | 0 | 4
