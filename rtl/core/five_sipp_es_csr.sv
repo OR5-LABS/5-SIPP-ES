@@ -195,8 +195,7 @@ module five_sipp_es_csr
   //   bit  1 SSIP, 3 MSIP, 5 STIP, 7 MTIP, 9 SEIP, 11 MEIP
   // --------------------------------------------------------------------------
   //   SSIP (bit 1) and STIP (bit 5) are software-writable: M-mode through mip,
-  //   S-mode SSIP through sip when delegated.  (Previously they were hard-wired
-  //   to 0, so a supervisor software interrupt could never be raised.)
+  //   S-mode SSIP through sip when delegated.
   logic [31:0] mip_comb;
   logic [31:0] mip_sw_r;
   //   SEIP (bit 9) reads as the external line OR a bit that M-mode writes.

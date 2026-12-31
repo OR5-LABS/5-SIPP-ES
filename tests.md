@@ -242,8 +242,6 @@ The same SoC in simulation:
 | CoreMark, 10 iterations | `rv32imc_zicsr` | 2,844,600 | 3.515 CoreMark/MHz |
 | Dhrystone, 20,000 runs | `rv32im_zicsr` | 6,600,075 | 1.725 DMIPS/MHz |
 
-Earlier versions: commit `bd99d6e` at 85 MHz, 3.662 CoreMark/MHz and 1.679 DMIPS/MHz; the first core with falling-edge memories at 40 MHz, 3.755 CoreMark/MHz and 1.683 DMIPS/MHz.
-
 ### Instruction timing
 
 Design values, taken from the RTL.
@@ -282,29 +280,7 @@ Benchmark SoC on `xc7a100tcsg324-1`, Vivado 2023.2, 100 MHz: setup slack +0.400 
 | Main | 5.036 | 14.2.0 | 3 of 3 scripts |
 | Versions of the GitHub workflow | 5.020 | 13.2.0 | 3 of 3 scripts |
 
-## 14. Errors found and fixed
-
-| Error | Shown by | Fixed in |
-| :--- | :--- | :--- |
-| A load directly followed by an AMO received the AMO's memory value | `load_amo` | `71693d6` |
-| An interrupt during a waiting load was lost | `irq_during_wait` | `71693d6` |
-| A trap behind a waiting load was taken twice | `ecall_after_load` | `71693d6` |
-| A CSR instruction interrupted by the CLIC-style controller ran twice | `clic_csr_once` | `71693d6` |
-| Its interrupts ignored `mstatus.MIE` in M-mode | `clic_mie` | `71693d6` |
-| Instruction fetch bypassed the PMP | `pmp_fetch`, `pmp_fetch_span` | `71693d6` |
-| NAPOT regions covered the lower half of their size | `pmp_napot` | `71693d6` |
-| The lower bound of a locked TOR region could be changed | `pmp_tor_lock` | `71693d6` |
-| `MPRV` had no effect; `MPP` accepted the reserved mode | `mprv`, `mpp_warl` | `71693d6` |
-| Accesses to unknown CSRs did not trap | `csr_illegal` | `71693d6` |
-| An instruction reading `minstret` was not counted | `minstret_read` | `71693d6` |
-| The low byte of the baud divisor could not be written | `uart_baud` | `71693d6` |
-| The watchdog's reset request had no effect | `wdt_reset` | `71693d6` |
-| `mip.SEIP` could not be written by M-mode | `mip_seip`, `irq_priority` | `bd99d6e` |
-| `pmpcfg`, `medeleg` and the event counters kept reserved values | `csr_warl` | `bd99d6e` |
-| `WFI` in U-mode could wait forever; `mstatus.MXR` and `TVM` were writable | architecture tests, 296 of 305 on `10ecb3a` | `179ab18` |
-| Reserved MISC-MEM codes ran as no-ops | check of all instruction codes, `undef_miscmem` | `23da341` |
-
-## 15. Reproducing the results
+## 14. Reproducing the results
 
 ```bash
 ./run_tests.sh                                       # sections 2 and 3
