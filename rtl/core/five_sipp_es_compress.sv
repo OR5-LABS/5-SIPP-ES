@@ -13,7 +13,7 @@
 //   Q0: C.LBU C.LHU C.LH C.SB C.SH
 //   Q1: C.ZEXT.B (andi rd,rd,255)  C.SEXT.B  C.ZEXT.H  C.SEXT.H (Zbb)
 //       C.NOT (xori rd,rd,-1)      C.MUL (M)
-// C.ZEXT.W is RV64-only and is not implemented.
+// C.ZEXT.W is RV64-only.
 // Reserved encodings, the all-zero instruction, RV64/RV128-only encodings,
 // the F/D load/store encodings (C.FLW/C.FSW/C.FLD/C.FSD and the SP forms --
 // 5-SIPP-ES has no F or D) and the shamt[5]=1 shifts (custom on RV32) raise

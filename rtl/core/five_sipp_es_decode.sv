@@ -1,7 +1,7 @@
 // ============================================================================
-// five_sipp_es_decode.sv — Combinational instruction decoder for RV32IMAC_Zicsr_Zbb
-// Covers: RV32I, RV32M, RV32A, Zbb, FENCE (NOP),
-//         SYSTEM (CSR/ECALL/EBREAK/MRET/SRET/WFI)
+// five_sipp_es_decode.sv — Combinational instruction decoder for RV32IMAC_Zicsr_Zifencei_Zbb
+// Covers: RV32I, RV32M, RV32A, Zbb, DOT8, FENCE (NOP), FENCE.I,
+//         SYSTEM (CSR/ECALL/EBREAK/MRET/SRET/WFI/SFENCE.VMA)
 // 16-bit (RV32C) instructions are expanded to their 32-bit form in the IF
 // stage (five_sipp_es_compress.sv) before they reach this decoder.
 // ============================================================================

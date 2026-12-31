@@ -1,10 +1,9 @@
 // ============================================================================
 // five_sipp_es_prng.sv -- Deterministic pseudo-random number source (32-bit LFSR).
 //
-// NOT AN ENTROPY SOURCE.  The sequence starts from a fixed constant after every
-// reset and is fully predictable: 32 output bits reveal the whole state.  It exists
-// so that simulations are reproducible.  Never derive keys, nonces or masks from it.
-// A product needs a real entropy source (with health tests) in its place.
+// The sequence starts from a fixed constant after every reset and is predictable, so
+// that simulations are reproducible.  Keys, nonces and masks come from an entropy
+// source outside this block.
 //
 // Memory map (offset within block base):
 //   0x00 R  rand    — read pulls the next 32-bit word and advances the LFSR

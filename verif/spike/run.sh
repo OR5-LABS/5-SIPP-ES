@@ -3,8 +3,7 @@
 # 5-SIPP-ES against Spike (linked as a library) with random programs: M, S and U mode, delegation, PMP, MPRV, interrupts,
 # WFI, data wait states, illegal codes. Before every instruction the whole trap state is compared, after it the register
 # and the stores. With "plant": instead, one decoding bug at a time in a copy of the RTL; each must be found, otherwise the exit code is 1.
-# Not covered here: the CLIC-style controller, DOT8, SFENCE.VMA as a no-op (Spike traps it without address translation);
-# verif/lockstep covers these.
+# verif/lockstep tests the CLIC-style controller, DOT8 and SFENCE.VMA as a no-op.
 set -uo pipefail
 S=$(realpath "$1") B=$(realpath "$2") W=$(mkdir -p "$3" && realpath "$3") a=$4 n=$5 N=$6; H=$(cd "$(dirname "$0")" && pwd); export OBJCACHE=
 one(){ # name, RTL

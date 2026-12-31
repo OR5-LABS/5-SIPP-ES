@@ -1,6 +1,6 @@
 """SPI-master loopback directed test for 5-SIPP-ES.
 
-The SoC ties spi_mosi -> spi_miso, so a byte clocked out MOSI is shifted back in
+The testbench ties spi_mosi -> spi_miso, so a byte clocked out MOSI is shifted back in
 on MISO: RXDATA should equal the transmitted byte.
 
 Positive (spi.hex):

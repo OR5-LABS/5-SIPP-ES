@@ -18,9 +18,9 @@
 //   A misprediction, trap or xRET is applied from a register (rdr_q) one cycle after
 //   it leaves EX: three bubbles.  ex_v squashes what entered EX in between.
 //
-// PMP: fetches are always checked.  Loads/stores take one extra EX cycle while the
-//   PMP can restrict them (S/U-mode, MPRV, or a locked entry) so that the lookup
-//   starts from a registered address; plain M-mode code pays nothing.
+// PMP: fetches are always checked.  Loads/stores take two extra EX cycles while the
+//   PMP can restrict them (S/U-mode, MPRV, or a locked entry): the lookup starts from
+//   a registered address and its result is registered; plain M-mode code pays nothing.
 // Misaligned loads/stores raise an address-misaligned exception.
 // ============================================================================
 

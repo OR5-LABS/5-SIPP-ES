@@ -3,10 +3,12 @@
 //
 // CSRs implemented:
 //   M-mode: mstatus, misa, medeleg, mideleg, mie, mtvec, mscratch, mepc,
-//           mcause, mtval, mip, mcycle/h, minstret/h, mhartid, mvendorid, marchid
-//   S-mode: sstatus, sie, stvec, sscratch, sepc, scause, stval, sip, satp(=0)
+//           mcause, mtval, mip, mcycle/h, minstret/h, mcounteren, mhartid, mvendorid, marchid, mimpid,
+//           mtvt (0x307, vector table of the CLIC-style controller)
+//   S-mode: sstatus, sie, stvec, sscratch, sepc, scause, stval, sip, scounteren, satp(=0)
+//   U-mode: cycle/h, instret/h, as mcounteren and scounteren allow; time traps
 //   PMP   : pmpcfg0..1 (4 bytes each), pmpaddr0..7
-//   HPM   : mhpmcounter3..31 / mhpmevent3..31 are read-only zero (no events)
+//   HPM   : mhpmcounter3..31 / mhpmevent3..31 are read-only zero
 //
 // Trap routing
 //   should_deleg = (priv != M) && (cause delegated in medeleg / mideleg)
@@ -290,7 +292,7 @@ module five_sipp_es_csr
                         (csr_addr >= 12'hB83 && csr_addr <= 12'hB9F) ||
                         (csr_addr == 12'h3A2) || (csr_addr == 12'h3A3) ||          // pmpcfg2..3
                         (csr_addr >= 12'h3B8 && csr_addr <= 12'h3BF) ||            // pmpaddr8..15
-                        (csr_addr >= 12'h7A0 && csr_addr <= 12'h7A3) ||            // tselect, tdata1..3: no triggers
+                        (csr_addr >= 12'h7A0 && csr_addr <= 12'h7A3) ||            // tselect, tdata1..3
                         (csr_addr == 12'hF15));                                    // mconfigptr
       end
     endcase
@@ -581,7 +583,7 @@ module five_sipp_es_csr
           ADDR_STVAL    : stval_r   <= csr_new;
           ADDR_MCOUNTEREN: mcounteren_r <= csr_new[2:0] & COUNTEREN_MASK;
           ADDR_SCOUNTEREN: scounteren_r <= csr_new[2:0] & COUNTEREN_MASK;
-          ADDR_SATP     : ;                                       // no MMU
+          ADDR_SATP     : ;                                       // read-only zero
           // A locked entry ignores writes to its cfg byte and address. A locked TOR
           // entry also locks the address below it, which is its lower bound.
           ADDR_PMPCFG0  : for (int k = 0; k < 4; k++)

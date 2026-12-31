@@ -16,8 +16,8 @@
 //   BAUD_DIV_RST -- derived divisor      (CLK_HZ / BAUD)
 //
 // FPGA pins exposed at the SoC top:  serial_tx, serial_rx
-// Simulation: when `SIMULATION is defined, writes to tx data ALSO call $write
-// so existing testbench harness keeps working with no flag changes.
+// Simulation: writes to tx data also call $write (in
+// simulation only).
 // ============================================================================
 
 `default_nettype none

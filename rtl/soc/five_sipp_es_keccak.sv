@@ -1,9 +1,8 @@
 // ============================================================================
-// five_sipp_es_keccak.sv — Keccak-f[1600] permutation accelerator (PQC)
+// five_sipp_es_keccak.sv — Keccak-f[1600] permutation accelerator
 //
-// Underlies SHA3, SHAKE128/256, and the hashing layer of all NIST PQC
-// finalists (Kyber, Dilithium, SPHINCS+, FALCON-internal). Implementing it
-// in hardware moves the bottleneck of PQC software away from the CPU.
+// The permutation under SHA-3 and SHAKE128/256, which ML-KEM and ML-DSA use.
+// Software does the padding and absorbs the message blocks.
 //
 // State layout: 25 lanes of 64 bits each, indexed `state[y*5 + x]`.
 //

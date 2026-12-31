@@ -4,6 +4,7 @@
 // Memory map:
 //   0x0000_0000 - 0x0000_FFFF : IRAM (64 KB, port A = ifetch, port B = data)
 //   0x0200_0000 - 0x0200_FFFF : CLINT
+//   0x0300_0000 - 0x0300_0BFF : CLIC-style controller
 //   0x0C00_0000 - 0x0CFF_FFFF : PLIC
 //   0x1000_0000               : UART (low 16 bytes)
 //   0x1100_0000               : GPIO  (OUT/IN/DIR/SET/CLR/TGL)
@@ -11,8 +12,10 @@
 //   0x1300_0000               : WDT   (watchdog: kick / timeout)
 //   0x1400_0000               : SPI master (mode 0)
 //   0x2000_0000               : Tohost (write-only: tb watches for halt code)
-//   0x3000_0000 - 0x3000_0FFF : Keccak-f[1600] accelerator (PQC)
-//   0x3000_1000 - 0x3000_100F : PRNG (LFSR test source, not for key generation)
+//   0x2000_1000               : LED register
+//   0x2000_2000               : Software interrupt inject (PLIC sources 3-5)
+//   0x3000_0000 - 0x3000_0FFF : Keccak-f[1600] accelerator
+//   0x3000_1000 - 0x3000_100F : PRNG (deterministic LFSR for simulation)
 //   0x8000_0000 - 0x8000_FFFF : DRAM (64 KB)
 //
 // The "tohost" word at 0x2000_0000 is the standard riscv-tests handshake: when
@@ -253,7 +256,7 @@ module five_sipp_es_soc #(
   );
 
   // -------------------------------------------------------------------------
-  // Keccak-f[1600] PQC accelerator
+  // Keccak-f[1600] accelerator
   // -------------------------------------------------------------------------
   logic [31:0] keccak_rdata;
   logic        keccak_busy;
@@ -267,7 +270,7 @@ module five_sipp_es_soc #(
   );
 
   // -------------------------------------------------------------------------
-  // Pseudo-random number source: a deterministic LFSR, NOT an entropy source.
+  // Pseudo-random number source: a deterministic LFSR for simulation.
   // -------------------------------------------------------------------------
   logic [31:0] prng_rdata;
   five_sipp_es_prng u_prng (

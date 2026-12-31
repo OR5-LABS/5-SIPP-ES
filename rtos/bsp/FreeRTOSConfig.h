@@ -6,9 +6,8 @@
  *              so uxTimerIncrementsForOneTick = configCPU_CLOCK_HZ /
  *              configTICK_RATE_HZ = cycles between preemptive ticks.
  *
- * The testbench times out at 50,000 cycles, so the tick period is deliberately
- * short (a few hundred cycles) to fit many preemptive context switches in the
- * available simulation window.
+ * run_rtos.sh stops the simulation after 2,000,000 cycles, so the tick period is
+ * short (2,000 cycles) to fit many preemptive context switches into the run.
  * ==========================================================================*/
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H

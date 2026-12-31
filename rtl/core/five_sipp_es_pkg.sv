@@ -1,6 +1,6 @@
 // ============================================================================
 // five_sipp_es_pkg.sv — Shared types and constants for the 5-SIPP-ES core
-// ISA   : RV32IMAC_Zicsr_Zbb_Zcb
+// ISA   : RV32IMAC_Zicsr_Zifencei_Zbb_Zcb
 // Privi : M + S + U
 // Extras: PMP (8 entries), trap delegation
 // ============================================================================
@@ -32,7 +32,7 @@ package five_sipp_es_pkg;
 
   // --------------------------------------------------------------------------
   // ALU operations
-  //   ALU_DOT8 — AI-native int8x4 signed dot product (a · b)
+  //   ALU_DOT8 — int8x4 signed dot product (a · b)
   //             rd = sext(a[7:0])*sext(b[7:0]) + sext(a[15:8])*sext(b[15:8])
   //                + sext(a[23:16])*sext(b[23:16]) + sext(a[31:24])*sext(b[31:24])
   // --------------------------------------------------------------------------

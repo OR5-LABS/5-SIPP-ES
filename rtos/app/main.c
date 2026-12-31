@@ -1,5 +1,5 @@
 /* ============================================================================
- * main.c — Real FreeRTOS preemptive-multitasking demo on the 5-SIPP-ES RV32IMAC MCU.
+ * main.c — FreeRTOS preemptive-multitasking demo on the 5-SIPP-ES RV32IMAC MCU.
  *
  * Two tasks run concurrently under PREEMPTIVE CLINT-timer ticks:
  *
@@ -10,7 +10,7 @@
  *                  that can take the CPU away from it is a timer-tick preemption.
  *
  *   Task B "cons"  (priority 2): blocks on the queue (xQueueReceive), and for
- *                  each value takes a counting semaphore-guarded critical region
+ *                  each value takes a mutex
  *                  to bump a shared checksum, then prints "[B]got:N".
  *
  * A supervisor task (priority 3) waits until N_ITEMS have been exchanged, then
@@ -20,9 +20,9 @@
  * Because both worker tasks share the same priority and neither yields
  * cooperatively, the interleaved "[A].../[B]..." transcript is produced ONLY by
  * preemptive time-slicing driven by the CLINT machine-timer interrupt.  With the
- * tick disabled (the DEMO_NO_TICK negative control) the higher-priority producer
+ * tick disabled (the DEMO_NO_TICK negative control) the producer
  * that is spinning would never be preempted, the consumer would starve, and the
- * transcript / checksum differ — proving the switching is genuinely preemptive.
+ * transcript / checksum differ — so the demo depends on preemption.
  * ==========================================================================*/
 
 #include "FreeRTOS.h"

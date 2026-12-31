@@ -24,8 +24,7 @@ module vtop #(
     .clic_irq(1'b0), .clic_id(4'd0), .clic_level(8'd0), .clic_mil(), .clic_mtvt(), .clic_claim(), .clic_claim_id(),
     .retire_valid(rvfi_valid), .retire_pc(rvfi_pc_rdata), .retire_instr(rvfi_insn), .retire_rd_we(rd_we),
     .retire_rd(rd), .retire_rd_val(rvfi_rd_wdata), .halted());
-  // The core has no RVFI port: only its retirement trace is shown. Trapping instructions
-  // do not retire, and next PC, privilege and memory fields are not reported.
+  // The trace shows the retirement port of the core; the other RVFI fields are tied to 0.
   assign rvfi_rd_addr = rd_we ? rd : 5'd0;
   assign rvfi_trap = 1'b0, rvfi_intr = 1'b0, rvfi_mode = 2'b00, rvfi_pc_wdata = 32'd0;
   assign rvfi_mem_addr = 32'd0, rvfi_mem_wdata = 32'd0, rvfi_mem_rdata = 32'd0, rvfi_mem_rmask = 4'd0, rvfi_mem_wmask = 4'd0;

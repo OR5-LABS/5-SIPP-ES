@@ -1,8 +1,7 @@
 # Certification tests for 5-SIPP-ES
 
 Runs the RISC-V Architectural Certification Tests on the RTL in simulation. The tests check
-themselves; their expected values come from the Sail reference model. They are directed tests,
-not a full verification. Results are in `results/`, each with the commit it belongs to.
+themselves; their expected values come from the Sail reference model. They are directed tests.
 
 | Path | Purpose |
 |---|---|

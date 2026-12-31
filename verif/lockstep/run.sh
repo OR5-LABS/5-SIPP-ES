@@ -12,8 +12,7 @@
 # A seed may lock a PMP region over its own trap handler.  Core and model then trap forever
 # in agreement; the seed ends early and says so.
 #
-# Not checked: mcycle/cycle values, software-raised interrupts (mip/sip writes), the SoC
-# and its peripherals; sw/directed covers those.
+# sw/directed tests mcycle, software-raised interrupts (mip/sip writes) and the SoC peripherals.
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd); R=$D/../../rtl/core; O=${SIM_DIR:-$D/../../build/lockstep}; mkdir -p "$O"
 verilator --cc --exe --build -j ${JOBS:-2} -O3 --noassert -CFLAGS "-O2 -w" --top dut -Wno-fatal -Wno-lint --Mdir "$O" -o sim \

@@ -1,5 +1,5 @@
 // ============================================================================
-// five_sipp_es_plic.sv — Minimal Platform-Level Interrupt Controller
+// five_sipp_es_plic.sv — Platform-Level Interrupt Controller
 // Supports up to 8 sources; one hart, two contexts (M and S).
 //
 // Memory map (offset within PLIC base):
@@ -14,8 +14,8 @@
 //
 // On claim read: returns highest-priority pending+enabled source id (or 0)
 // and atomically clears that source's pending bit.
-// On complete write: marks the source as serviced (no gating in this minimal
-// implementation — claim already clears pending).
+// On complete write: marks the source as serviced (claim already clears
+// pending).
 // ============================================================================
 
 `default_nettype none
@@ -78,7 +78,7 @@ module five_sipp_es_plic #(
           24'h20_0000: th_m_r <= wdata[3:0];
           24'h20_1000: th_s_r <= wdata[3:0];
           24'h20_0004: begin
-            // M-complete: this minimal model already cleared pending on claim,
+            // M-complete: the claim already cleared pending,
             // so nothing more to do.
           end
           24'h20_1004: begin

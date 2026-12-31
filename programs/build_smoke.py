@@ -9,7 +9,7 @@ Tests:
   6. ECALL → handler → MRET → resume
   7. Final write of success code (1) to tohost = 0x20000000
 
-The program lives at PC 0x00000000.  Trap handler is at 0x00000100.
+The program lives at PC 0x00000000.  Trap handler is at 0x00000400.
 """
 
 from pathlib import Path
@@ -173,7 +173,7 @@ def ebreak():            return I(1,    0,   0b000, 0,  0b1110011)
 def mret():              return I(0x302,0,   0b000, 0,  0b1110011)
 def nop():               return addi(0, 0, 0)
 
-# CUSTOM-0 vendor-defined: DOT8 rd, rs1, rs2  (AI-native int8x4 dot product)
+# CUSTOM-0 vendor-defined: DOT8 rd, rs1, rs2  (int8x4 dot product)
 def dot8(rd, rs1, rs2):  return R(0, rs2, rs1, 0b000, rd, 0b0001011)
 
 # ---------- Macro: load 32-bit immediate -------------------------------------
@@ -207,7 +207,7 @@ MCAUSE  = 0x342
 # --- Main code starts at 0x00 ---
 pc = 0
 
-# Set mtvec = 0x100
+# Set mtvec = HANDLER
 pc = emit(pc,
     *li32(5, HANDLER),                 # x5 = HANDLER address
 )
@@ -276,7 +276,7 @@ pc = emit(pc,
 bne_pc_5 = pc
 pc = emit(pc, bne(30, 0, 0))
 
-# Test 6: AI-native DOT8 custom instruction
+# Test 6: DOT8 custom instruction
 #   x4 packs [1, 2, 3, 4] as int8s = 0x04030201
 #   x5 packs [5, 6, 7, 8] as int8s = 0x08070605
 #   expected dot8 = 1*5 + 2*6 + 3*7 + 4*8 = 5+12+21+32 = 70 = 0x46
@@ -304,7 +304,7 @@ pc = emit(pc, beq(14, 0, 0))
 
 # Test 8: Keccak — write zero state, kick off permutation, poll busy, read lane 0.
 # Initial all-zero state, after Keccak-f[1600] the first lane low 32 bits are:
-#   0xF1258F7F   (lane 0 = 0xF1258F7F_40E0F1F9; verified externally)
+#   0x40E1DDE7   (lane 0 = 0xF1258F79_40E1DDE7)
 KECCAK = 0x30000000
 pc = emit(pc, *li32(15, KECCAK))
 # state is zero by reset; just kick off
@@ -319,7 +319,7 @@ pc = emit(pc,
 )
 pc = emit(pc, bne(17, 0, -4))          # if busy, loop back to lw (PC-4)
 
-# Read lane 0 low 32 bits, compare to expected 0xF1258F7F
+# Read lane 0 low 32 bits, compare to expected 0x40E1DDE7
 pc = emit(pc, lw(18, 15, 0x000))       # x18 = lane[0].lo
 pc = emit(pc, *li32(19, KECCAK_ZERO_LANE0_LO))
 pc = emit(pc,
@@ -363,7 +363,7 @@ patch_bne(bne_pc_6, FAIL_PC, 10)
 prog[beq_pc_7] = beq(14, 0, FAIL_PC - beq_pc_7)
 patch_bne(bne_pc_8, FAIL_PC, 20)
 
-# --- Trap handler at 0x100 ---
+# --- Trap handler at HANDLER (0x400) ---
 # Reads mcause; if cause==11 (ECALL_M), set x27=0xABCD, mepc+=4, mret.
 pc = HANDLER
 pc = emit(pc,

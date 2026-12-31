@@ -1,5 +1,5 @@
 # ============================================================================
-# 5-SIPP-ES Top-Level Makefile (formerly 5-SIPP-ES, RV32IMAC Microcontroller SoC)
+# 5-SIPP-ES Top-Level Makefile (RV32IMAC microcontroller SoC)
 # ============================================================================
 
 SHELL := /usr/bin/env bash

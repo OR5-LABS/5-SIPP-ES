@@ -55,3 +55,6 @@ sw/firmware.mem
 # benchmark harness source lives in a directory called sim/
 !fpga/arty_bench/sim/
 fpga/arty_bench/build/
+
+# Output of test and benchmark runs
+results/

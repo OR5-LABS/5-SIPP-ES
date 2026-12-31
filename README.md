@@ -2,153 +2,145 @@
 
 # 5-SIPP-ES
 
-<p align="center">
-  <img src="https://img.shields.io/badge/ISA-RV32IMAC-2ea44f" alt="ISA"/>
-  <img src="https://img.shields.io/badge/CoreMark%2FMHz-3.66-0969da" alt="CoreMark/MHz"/>
-  <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.72-0969da" alt="DMIPS/MHz"/>
-  <img src="https://img.shields.io/badge/Artix--7-95%20MHz-0969da" alt="Artix-7 clock"/>
-  <img src="https://img.shields.io/badge/riscv--arch--test-305%2F305-2ea44f" alt="riscv-arch-test"/>
-  <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
-</p>
+**A 5-stage in-order RV32IMAC microcontroller SoC with M/S/U modes, PMP, vectored preemptive interrupts and a Keccak accelerator, for embedded control on FPGA**
 
 <p align="center">
-  <a href="#performance">Performance</a> ·
-  <a href="#verification">Verification</a> ·
-  <a href="#build--test">Build &amp; Test</a> ·
-  <a href="tests.md">Test report</a> ·
-  <a href="https://or5.org">or5.org</a> ·
-  <a href="https://www.linkedin.com/company/open-risc-v/">LinkedIn</a>
+  <img src="https://img.shields.io/badge/ISA-RV32IMAC-orange" alt="ISA"/>
+  <img src="https://img.shields.io/badge/Pipeline-5--stage%20in--order-purple" alt="Pipeline"/>
+  <img src="https://img.shields.io/badge/CoreMark%2FMHz-3.66-0969da" alt="CoreMark/MHz"/>
+  <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.72-0969da" alt="DMIPS/MHz"/>
+  <img src="https://img.shields.io/badge/Artix--7-100%20MHz-0969da" alt="Artix-7 clock"/>
+  <a href="https://github.com/OR5-LABS/5-SIPP-ES/actions/workflows/ci.yml"><img src="https://github.com/OR5-LABS/5-SIPP-ES/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="License"/></a>
+  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn"/></a>
+  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen" alt="or5.org"/></a>
 </p>
 
 </div>
 
-**A complete 5-stage microcontroller SoC.** 5-SIPP-ES pairs an RV32IMAC core with machine, supervisor and user modes, an 8-entry PMP, vectored preemptive interrupts, a Keccak accelerator and a full set of peripherals.
-
----
+![Block diagram of 5-SIPP-ES: five pipeline stages, privilege modes, interrupt controllers, Keccak unit and peripherals](diagram.svg)
 
 ## Overview
+
+5-SIPP-ES is a microcontroller SoC in SystemVerilog. The core issues one instruction per cycle, predicts branches, and runs machine, supervisor and user mode with an 8-entry PMP. The SoC adds 64 KB of instruction and 64 KB of data memory, three interrupt controllers, a Keccak-f[1600] accelerator and the usual peripherals.
 
 | | |
 | :--- | :--- |
 | **ISA** | `RV32IMAC_Zicsr_Zifencei_Zbb_Zcb` + custom `DOT8` |
-| **Microarchitecture** | 5-stage in-order pipeline (`IF` → `ID` → `EX` → `MEM` → `WB`) |
-| **Branch Prediction** | 512 x 2-bit counters indexed with 4 bits of branch history, 128-entry branch target buffer, 8-entry return address stack |
-| **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
-| **Interrupt Architecture** | CLIC-style controller (own register map, not the ratified CLIC memory map) + PLIC + CLINT |
-| **Memory Protection** | 8-entry PMP on instruction fetch, loads, stores and atomics; `mstatus.MPRV` |
-| **Cryptography** | Keccak-f[1600] accelerator (24 cycles per permutation). **No entropy source**: the SoC contains a deterministic LFSR for reproducible simulation only |
-| **Peripherals** | UART, SPI Master, GPIO (atomic SET/CLR/TGL), PWM/Timer, Watchdog (WDT) |
-| **Bus Interfaces** | Synchronous-read instruction and data ports (address one clock before data); memory-mapped peripherals. No AXI/AHB bridge |
-| **Debug** | None (no JTAG or Debug Module); the core has a retirement trace port |
+| **Pipeline** | 5 stages, in order, single issue (`IF` → `ID` → `EX` → `MEM` → `WB`) |
+| **Branch prediction** | 512 two-bit counters with 4 bits of history, 128-entry target buffer, 8-entry return stack |
+| **Cryptography** | Keccak-f[1600] accelerator, 24 cycles per permutation |
+| **Peripherals** | UART, SPI master, GPIO, PWM/timer, watchdog |
+| **Privilege modes** | Machine, Supervisor, User |
+| **Memory protection** | 8-entry PMP on fetch, loads, stores and atomics |
+| **Interrupts** | CLIC-style controller, PLIC, CLINT |
+| **Memory interface** | Synchronous-read instruction and data ports |
+| **Debug** | Retirement trace port |
 | **Target FPGA** | Digilent Arty A7-100T |
-
----
 
 ## Features
 
-- **Complete `Zcb`:** `c.lbu`, `c.lh`, `c.lhu`, `c.sb`, `c.sh`, `c.mul`, `c.zext.*`, `c.sext.*`, `c.not`
-- **Vectored, preemptive interrupts:** the CLIC-style controller enters handlers through `mtvt` by level, gated by `mstatus.MIE` in M-mode; the PLIC is minimal
-- **Keccak-f[1600]** is the core of SHA-3 and SHAKE. The pseudo-random block next to it has a fixed seed: never use it for keys
-- **Peripheral details:** full-duplex UART, SPI mode 0, 8-bit GPIO, watchdog with interrupt or SoC reset
+- **Bit manipulation and code size:** Zbb and Zcb next to the compressed instruction set
+- **`DOT8`:** signed int8×4 dot product, one per cycle
+- **Vectored, preemptive interrupts:** handlers are entered through the `mtvt` table, ordered by level
+- **Trap delegation:** exceptions and interrupts can be handled in supervisor mode
+- **Keccak-f[1600]:** the permutation of SHA-3 and SHAKE, one round per cycle
+- **FreeRTOS:** kernel, board support and a preemptive demo are included
 - **Plain SystemVerilog** without proprietary IP
-
----
 
 ## Performance
 
-Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
+Measured on a Digilent Arty A7-100T with code and data in block RAM, GCC 14.2.0. Sources and scripts: [fpga/arty_bench/](fpga/arty_bench/).
 
-| Benchmark | Per MHz | at 100 MHz |
+| Benchmark | Per MHz | At 100 MHz |
 | :--- | :---: | :---: |
 | CoreMark, `rv32im` | **3.659 CoreMark/MHz** | 365.9 CoreMark |
 | Dhrystone 2.1 | **1.725 DMIPS/MHz** | 172.5 DMIPS |
 
-Board logs, benchmark sources and build scripts: [fpga/arty_bench/](fpga/arty_bench/).
-
----
-
 ## FPGA Implementation
 
-Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
+The core in the benchmark SoC, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1`.
 
-| | |
+| Resource | Value |
 | :--- | :---: |
-| Clock (timing met) | 100 MHz |
+| Clock | 100 MHz |
 | LUTs | 6,141 |
 | Registers | 2,133 |
 | DSP blocks | 4 |
 | Block RAM | 0 |
 
----
-
 ## Verification
 
 | Method | Result |
 | :--- | :--- |
-| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **305 / 305** |
-| Random-instruction lockstep against a reference model | 3 million instructions, 296,921 traps, 113,912 interrupts, 0 mismatches |
-| Random programs compared with Spike | 2.9 million instructions, no difference beyond those the specification allows |
-| Every 16-bit and 32-bit instruction code: legal or illegal | 0 wrong |
-| Bounded formal verification (`riscv-formal`) | **95 / 95** checks |
-| Upstream `riscv-tests` | 100 / 103 |
-| SoC and directed programs | 44 / 44 |
-| FreeRTOS demo | pass |
-| Hardware | CoreMark and Dhrystone validated on the Arty A7-100T |
+| RISC-V architecture tests (`riscv-arch-test`) | 305 / 305 |
+| Random programs against Spike | 2.9 million instructions, equal within the specification |
+| Random programs against an instruction-set model | 3.0 million instructions, 0 mismatches |
+| Bounded formal checks (`riscv-formal`) | 95 / 95 |
+| SoC, directed and FreeRTOS programs | all pass |
 
-Versions, compiler flags, configurations and logs behind each result: [tests.md](tests.md).
+Full report: [tests.md](tests.md)
 
----
+## Getting Started
 
-## Requirements
+### Requirements
 
 | Tool | Version | Purpose |
 | :--- | :--- | :--- |
-| **Verilator** | 5.0 or later | Cycle-accurate RTL simulation |
-| **Python** | 3.10 or later | Program generators and test image assembly |
-| **RISC-V GCC** | `riscv64-unknown-elf-*` or `riscv-none-elf-*` | Bare-metal firmware (RTOS) compilation |
-| **Yosys / Vivado** | 2023.2+ *(optional)* | FPGA builds |
+| Verilator | 5.x (5.020 and 5.036 used) | Simulation |
+| Python | 3.10 or later | Test program generators |
+| RISC-V GCC | `riscv-none-elf-gcc` | Directed tests, FreeRTOS, benchmarks |
+| Vivado | 2023.2 | FPGA builds |
 
-Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
+`RISCV_TC=/path/to/toolchain/bin` selects a toolchain outside `PATH`.
 
----
-
-## Build & Test
+### Build and test
 
 ```bash
-./build.sh                 # SoC self-checking gate (16 programs)
-./build.sh clean           # remove build artifacts
-./run_directed.sh          # directed privilege, PMP, trap, CLIC and peripheral tests
-./run_rtos.sh              # FreeRTOS demo and its no-tick control
-verif/lockstep/run.sh 1 20 # random lockstep: first seed, number of seeds
-./run_tests.sh             # run every test and compare with tests/expected.txt
-./run_tests.sh --baseline  # re-record the regression baseline
+./build.sh                  # build the simulator, run the 16 SoC programs
+./run_directed.sh           # 28 directed assembly tests
+./run_rtos.sh               # FreeRTOS demo and its control
+./run_tests.sh              # all of the above, compared with tests/expected.txt
+verif/lockstep/run.sh 1 20  # random programs: first seed, number of seeds
+./build.sh clean            # remove build results
 ```
 
-`make` runs the smoke test; `make help` lists the shortcuts for the other scripts.
+## Memory Map and DOT8
 
-Every script exits non-zero unless the test prints its `PASS` verdict.
+| Address | Device | Address | Device |
+| :--- | :--- | :--- | :--- |
+| `0x0000_0000` | Instruction memory, 64 KB | `0x1200_0000` | PWM / timer |
+| `0x0200_0000` | CLINT | `0x1300_0000` | Watchdog |
+| `0x0300_0000` | CLIC-style controller | `0x1400_0000` | SPI master |
+| `0x0C00_0000` | PLIC | `0x3000_0000` | Keccak-f[1600] |
+| `0x1000_0000` | UART | `0x3000_1000` | LFSR |
+| `0x1100_0000` | GPIO | `0x8000_0000` | Data memory, 64 KB |
 
----
+`DOT8 rd, rs1, rs2` (opcode `0001011`, funct3 `000`, funct7 `0000000`) adds the four signed byte products of `rs1` and `rs2`. Details: [design notes](docs/design-notes.md).
 
 ## Repository Layout
 
 ```
 5-SIPP-ES/
-├── rtl/
-│   ├── core/                   processor pipeline, ALU, CSR, PMP, decoder, expander
-│   └── soc/                    SoC top, BRAM, CLINT, PLIC, CLIC, UART, SPI, GPIO, PWM, WDT, Keccak, PRNG (LFSR)
-├── tb/                         self-checking SystemVerilog testbenches
-├── fpga/                       Arty A7-100T wrapper; arty_bench/ = benchmark SoC and scripts
-├── programs/                   self-checking SoC test programs (Python generators)
-├── sw/directed/                self-checking assembly tests
-├── rtos/                       FreeRTOS port, BSP and demo application
-├── verif/lockstep/             random programs against an instruction-set model
-├── verif/spike/                random programs against Spike
-└── tests/                      expected golden regression baseline
+├── rtl/core/        pipeline, decoder, ALU, divider, CSRs, PMP
+├── rtl/soc/         SoC top, memories, interrupt controllers, peripherals, Keccak
+├── tb/              SoC testbench
+├── programs/        generators of the SoC test programs
+├── sw/directed/     directed assembly tests
+├── rtos/            FreeRTOS kernel, board support, demo
+├── fpga/            arty_a7: SoC wrapper; arty_bench: benchmark SoC
+├── verif/           architecture tests, random programs
+├── docs/            design notes
+└── tests/           expected results of the regression
 ```
 
----
+## Documentation
+
+- [Test report](tests.md)
+- [Design notes](docs/design-notes.md): SoC, memory map, `DOT8`, notes for software
+- [Verification setup](verif/README.md)
+- [Benchmark SoC and scripts](fpga/arty_bench/)
 
 ## License
 
-Released under the [MIT License](LICENSE) — free for commercial, research, and academic use.
+[MIT License](LICENSE)

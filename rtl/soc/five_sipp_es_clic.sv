@@ -1,5 +1,5 @@
 // ============================================================================
-// five_sipp_es_clic.sv — Core-Local Interrupt Controller (RISC-V CLIC / NVIC analog)
+// five_sipp_es_clic.sv — CLIC-style interrupt controller with its own register map
 //
 // Per-interrupt-id state (N_IRQ ids, 0..N_IRQ-1):
 //   clicintip [id]  pending  (sticky: set by SW-trigger write, cleared on accept)

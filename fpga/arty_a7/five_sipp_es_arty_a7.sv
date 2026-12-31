@@ -53,7 +53,7 @@ module five_sipp_es_arty_a7 (
       .clk(sys_clk), .rst(sys_rst), .leds(soc_leds),
       .tohost(soc_tohost), .tohost_we(soc_tohost_we), .halted_o(soc_halted),
       .serial_tx(uart_rxd_out), .serial_rx(uart_txd_in),
-      // GPIO, SPI and PWM are not routed to board pins by this wrapper
+      // GPIO, SPI and PWM: inputs tied off
       .gpio_out(), .gpio_dir(), .gpio_in(8'h00),
       .spi_sck(), .spi_mosi(), .spi_cs_n(), .spi_miso(1'b1), .pwm_out());
 

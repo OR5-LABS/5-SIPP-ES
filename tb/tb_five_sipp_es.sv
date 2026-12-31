@@ -1,9 +1,8 @@
 // ============================================================================
 // tb_five_sipp_es.sv — Self-checking testbench for five_sipp_es_soc
-// Run:  vvp tb_five_sipp_es +IMEM=programs/build/smoke.hex
-// Pass criterion:
-//   - tohost write with value == 1, OR core halted with tohost == 0 and PC=halt
-//   FAIL if tohost write with value != 1, or simulation times out without halt.
+// Run:  sim/tb_five_sipp_es +IMEM=programs/build/smoke.hex   (built by build.sh)
+// PASS: tohost write with value == 1.
+// FAIL: tohost write with another value, core halted, or timeout.
 // ============================================================================
 
 `timescale 1ns/1ps

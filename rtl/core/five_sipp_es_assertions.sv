@@ -1,6 +1,6 @@
 // ============================================================================
 // five_sipp_es_assertions.sv  --  Safety / ISA-protocol assertions for five_sipp_es_core.
-// Mirror of five_sipp_af_assertions.sv adapted for the RV32 datapath.
+// The checks for X act in four-state simulators.
 // ============================================================================
 
 `default_nettype none
@@ -56,8 +56,8 @@ module five_sipp_es_assertions (
   end
 
   // A3: wb_wdata fully-X on register write -- logged as informational (not
-  // error) because five_sipp_es has a known X-prop path from uninitialised memory
-  // through loads.  See TAPEOUT_GAP "Known X-propagation" for full discussion.
+  // error) because a load from memory that was never written returns X in a
+  // four-state simulator.
   always_ff @(posedge clk) begin
     if (!rst && stable && wb_reg_we) begin
       if (wb_wdata === {32{1'bx}})
